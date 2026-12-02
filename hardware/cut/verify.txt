@@ -1,0 +1,76 @@
+PASS  wood: no two pieces overlap (after joints)
+PASS  bought parts: nothing sits inside wood or inside another part
+PASS  printed hubS: fits in place (slots take the wood, nothing inside it)
+PASS  printed capS: fits in place (slots take the wood, nothing inside it)
+PASS  printed pinS: fits in place (slots take the wood, nothing inside it)
+PASS  printed ringS: fits in place (slots take the wood, nothing inside it)
+PASS  printed catchS: fits in place (slots take the wood, nothing inside it)
+PASS  printed armS: fits in place (slots take the wood, nothing inside it)
+PASS  printed fingerS: fits in place (slots take the wood, nothing inside it)
+PASS  printed hubL: fits in place (slots take the wood, nothing inside it)
+PASS  printed capL: fits in place (slots take the wood, nothing inside it)
+PASS  printed pinL: fits in place (slots take the wood, nothing inside it)
+PASS  printed ringL: fits in place (slots take the wood, nothing inside it)
+PASS  printed catchL: fits in place (slots take the wood, nothing inside it)
+PASS  printed armL: fits in place (slots take the wood, nothing inside it)
+PASS  printed fingerL: fits in place (slots take the wood, nothing inside it)
+PASS  hub S: rear face presses the switch lever 1.0 mm, 2.0 mm short of the switch body
+PASS  hub L: rear face presses the switch lever 1.0 mm, 2.0 mm short of the switch body
+PASS  wires: no wire runs through wood
+PASS  door D1 (+ hub, cap, catch) swings open to 110 deg with the arm down
+PASS  door D1 locked: with the arm up, the catch hits the arm after 0.3 deg (must be under 3 deg)
+PASS  door D1 locked: pulling it straight out 1.5 mm also hits the arm
+PASS  door D1 locked: lifting it is stopped after 0.8 mm (must be under 1) and the arm still holds it there
+PASS  pin S: glued to the ring, pulling it up from the roof is stopped after 0.8 mm (must be under 1)
+PASS  door D2 (+ hub, cap, catch) swings open to 110 deg with the arm down
+PASS  door D2 locked: with the arm up, the catch hits the arm after 0.3 deg (must be under 3 deg)
+PASS  door D2 locked: pulling it straight out 1.5 mm also hits the arm
+PASS  door D2 locked: lifting it is stopped after 0.8 mm (must be under 1) and the arm still holds it there
+PASS  pin L: glued to the ring, pulling it up from the roof is stopped after 0.8 mm (must be under 1)
+PASS  solenoid S: rod + finger stroke 10 mm through the C6 slot freely
+PASS  solenoid S: finger reaches above the door bottom (52 > 46) and pushes the door 7 mm (starts 3 mm behind it)
+PASS  solenoid L: rod + finger stroke 10 mm through the C6 slot freely
+PASS  solenoid L: finger reaches above the door bottom (52 > 46) and pushes the door 7 mm (starts 3 mm behind it)
+PASS  servo S: printed arm turns 90 deg out of the catch and down, door shut
+PASS  servo L: printed arm turns 90 deg out of the catch and down, door shut
+PASS  tray floats: 0.8 mm clear sideways, 0.4 mm down (stops at 0.5)
+PASS  tray lands on the overload stops before 1 mm
+PASS  TT motor S: pushed up from below into C6 and the hub (door in place)
+PASS  TT motor S: shaft passes C6
+PASS  H1+G1 (glued L) pushed up under the motor, G tabs into C6
+PASS  servo S: slides into M1 from the front (on the table)
+PASS  N1: slides up over the servo (on the table)
+PASS  M1+servo+N1 pushed up into C6 together
+PASS  solenoid S box (S1, S3, S5 + solenoid) pushed up into C6
+PASS  limit switch S: slid in from the front under the tray (door open)
+PASS  TT motor L: pushed up from below into C6 and the hub (door in place)
+PASS  TT motor L: shaft passes C6
+PASS  H2+G2 (glued L) pushed up under the motor, G tabs into C6
+PASS  servo L: slides into M2 from the front (on the table)
+PASS  N2: slides up over the servo (on the table)
+PASS  M2+servo+N2 pushed up into C6 together
+PASS  solenoid L box (S2, S4, S6 + solenoid) pushed up into C6
+PASS  limit switch L: slid in from the front under the tray (door open)
+PASS  door D1 + hub, cap, catch: in from the front, lifted 6 mm, roof on
+PASS  door D1 + hub, cap, catch: drops 6 mm into place, collar into C6
+PASS  ring S: slid in from the front onto the cap, under the roof (door in place)
+PASS  pin S: pushed down through the bearing and the ring into the cap
+PASS  servo arm S: pushed onto the spline from the front (arm down)
+PASS  finger S: slid onto the push rod from the front, inside the C6 slot
+PASS  door D2 + hub, cap, catch: in from the front, lifted 6 mm, roof on
+PASS  door D2 + hub, cap, catch: drops 6 mm into place, collar into C6
+PASS  ring L: slid in from the front onto the cap, under the roof (door in place)
+PASS  pin L: pushed down through the bearing and the ring into the cap
+PASS  servo arm L: pushed onto the spline from the front (arm down)
+PASS  finger L: slid onto the push rod from the front, inside the C6 slot
+PASS  comb P1 pushed up into C6
+PASS  comb P2 pushed up into C6
+PASS  comb P3 pushed up into C6
+PASS  comb P4 pushed up into C6
+PASS  comb P5 pushed up into C6
+PASS  tray lowered onto the cell (before C5 and C3)
+PASS  W12 slides onto C2 before W1 goes on
+PASS  W7 pushed into its opening from the front
+PASS  W8 pushed into its opening from the front
+
+ALL OK

@@ -1,0 +1,74 @@
+T=6.0 kerf=0.1  cabinet 458.0 W x 254.0 H x 396.0 D, tower to 654 wide x 488 high; total width 654
+box floor at 68.0, roof underside 248.0 -> clear height 180.0
+wood mass 5.27 kg; on the load cell: tray 894 g (+ upper plastic plate)
+pieces 65, wood area 12035 cm2 = 1.67 sheets; packed on 2 sheets
+ sheet 1: B1 B2 B3 B4 C2 C3 C4 C5 C7 C8 C10 C11 D3 G1 G2 H1 H2 K1 K2 K3 K4 M1 M2 N1 N2 P1 P2 P3 P4 P5 S1 S2 S3 S4 S5 S6 T4 T5 T6 T7 W5 W8 W10 W11 W12
+ sheet 2: C1 C6 C9 C12 D1 D2 D4 E1 T1 T2 T3 T8 T9 W1 W2 W3 W4 W6 W7 W9
+joints: C1-C3 corner, C1-C4 corner, C1-C6 T, C1-C7 corner, C1-C8 T, C1-C9 T, C1-C12 T, C2-C3 T, C2-C4 corner, C2-C6 T, C2-C7 corner, C2-C8 T, C2-C9 T, C2-C12 T, C2-W2 T, C2-W3 T, C2-W4 T, C2-W5 corner, C2-E1 corner, C2-W12 T, C2-W9 T, C2-W10 T, C2-W11 corner, C3-C4 corner, C3-C5 T, C4-C5 T, C4-C11 T, C4-C12 T, C6-C7 corner, C6-M1 T, C6-N1 T, C6-M2 T, C6-N2 T, C6-G1 T, C6-S3 T, C6-S5 T, C6-G2 T, C6-S4 T, C6-S6 T, C6-P1 T, C6-P2 T, C6-P3 T, C6-P4 T, C6-P5 T, C7-E1 corner, C8-C10 T, C9-C10 T, C9-C11 T, C10-C11 T, C11-C12 T, D1-D3 T, D2-D4 T, T1-T2 corner, T1-T3 corner, T1-T4 corner, T1-T5 corner, T1-T6 T, T1-T7 T, T1-T8 T, T1-T9 T, T2-T4 corner, T2-T5 corner, T3-T4 corner, T3-T5 corner, T6-T8 halflap, T6-T9 halflap, T7-T8 halflap, T7-T9 halflap, W1-W2 T, W1-W3 T, W1-W4 T, W1-W5 corner, W1-W6 corner, W1-E1 corner, W1-W12 T, W1-W9 T, W1-W10 T, W1-W11 corner, W2-W6 corner, W4-W11 corner, W5-W11 corner, W6-E1 corner, H1-G1 corner, S1-S3 corner, S1-S5 corner, H2-G2 corner, S2-S4 corner, S2-S6 corner, K1-K2 corner, K3-K4 T
+part list:
+  B1     10.0 x   10.0      0 g  แผ่นกันน้ำหนักเกิน
+  B2     10.0 x   10.0      0 g  แผ่นกันน้ำหนักเกิน
+  B3     10.0 x   10.0      0 g  แผ่นกันน้ำหนักเกิน
+  B4     10.0 x   10.0      0 g  แผ่นกันน้ำหนักเกิน
+  C1    396.0 x  254.0    431 g  ข้างซ้าย
+  C2    396.0 x  488.0    529 g  ข้างขวา (ผนังร่วมกับเสา)
+  C3    458.0 x  396.0    769 g  หลังคา
+  C4    458.0 x  252.0    484 g  แผ่นหลัง
+  C5    366.0 x  182.0    284 g  ผนังกั้นช่อง
+  C6    458.0 x  100.0    183 g  ขอบล่างหน้า (ยึดกลไกประตู)
+  C7    458.0 x   34.0     61 g  แผ่นปิดหน้าล่าง
+  C8    458.0 x   36.0     66 g  คานหน้า (ใต้ load cell)
+  C9    458.0 x   36.0     66 g  คานหลัง (ใต้ load cell)
+  C10   120.0 x  120.0     60 g  ฐาน load cell
+  C11   171.0 x   36.0     24 g  คานยึดหลัง
+  C12   458.0 x   40.0     72 g  ชั้นหลัง (กันน้ำหนักเกิน)
+  D1    195.5 x  193.0    162 g  ประตูเล็ก
+  D2    238.5 x  193.0    198 g  ประตูใหญ่
+  D3     21.0 x  165.0     13 g  สันหลังประตูเล็ก
+  D4     21.0 x  165.0     13 g  สันหลังประตูใหญ่
+  E1    202.0 x  106.0     88 g  พื้นเสา (แผงคุมไฟ)
+  G1     24.0 x   30.0      2 g  ผนังท้ายมอเตอร์เหลือง
+  G2     24.0 x   30.0      2 g  ผนังท้ายมอเตอร์เหลือง
+  H1     24.0 x   82.0      8 g  ชั้นรองมอเตอร์เหลือง
+  H2     24.0 x   82.0      8 g  ชั้นรองมอเตอร์เหลือง
+  K1     60.0 x   40.0     10 g  ชิ้นทดสอบ มุม
+  K2     40.0 x   40.0      6 g  ชิ้นทดสอบ มุม
+  K3     50.0 x   40.0      8 g  ชิ้นทดสอบ ร่อง
+  K4     30.0 x   30.0      3 g  ชิ้นทดสอบ เดือย
+  M1     40.0 x   28.0      3 g  แผ่นยึด servo ประตูเล็ก
+  M2     40.0 x   28.0      3 g  แผ่นยึด servo ประตูใหญ่
+  N1     40.0 x   22.0      2 g  แผ่นหนีบหู servo ประตูเล็ก
+  N2     40.0 x   22.0      2 g  แผ่นหนีบหู servo ประตูใหญ่
+  P1     16.0 x   32.0      2 g  หวีร้อยสาย
+  P2     16.0 x   32.0      2 g  หวีร้อยสาย
+  P3     16.0 x   32.0      2 g  หวีร้อยสาย
+  P4     16.0 x   32.0      2 g  หวีร้อยสาย
+  P5     16.0 x   32.0      2 g  หวีร้อยสาย
+  S1     22.0 x   42.5      3 g  ชั้นรองโซลินอยด์
+  S2     22.0 x   42.5      3 g  ชั้นรองโซลินอยด์
+  S3     22.0 x   25.0      1 g  ผนังหน้าโซลินอยด์
+  S4     22.0 x   25.0      1 g  ผนังหน้าโซลินอยด์
+  S5     22.0 x   25.0      1 g  ผนังหลังโซลินอยด์
+  S6     22.0 x   25.0      1 g  ผนังหลังโซลินอยด์
+  T1    440.0 x  353.0    645 g  พื้นถาด
+  T2    440.0 x   22.0     35 g  ขอบใต้ถาด หน้า
+  T3    440.0 x   22.0     36 g  ขอบใต้ถาด หลัง
+  T4    341.0 x   22.0     28 g  ขอบใต้ถาด ซ้าย
+  T5    341.0 x   22.0     28 g  ขอบใต้ถาด ขวา
+  T6    341.0 x   22.0     27 g  ซี่ใต้ถาด ตามยาว
+  T7    341.0 x   22.0     27 g  ซี่ใต้ถาด ตามยาว
+  T8    428.0 x   22.0     34 g  ซี่ใต้ถาด ตามขวาง
+  T9    428.0 x   22.0     34 g  ซี่ใต้ถาด ตามขวาง
+  W1    106.0 x  488.0    216 g  ผนังเสาขวา
+  W2    202.0 x  106.0     87 g  ชั้นวาง RPi
+  W3    202.0 x  106.0     87 g  ชั้นใต้ iPad
+  W4    202.0 x  106.0     86 g  ชั้นแสกน
+  W5    202.0 x  106.0     85 g  หลังคาเสา
+  W6    196.0 x   50.0     36 g  แผ่นปิดล่างเสา
+  W7    189.8 x   49.8     38 g  ฝาช่อง RPi (ถอดได้)
+  W8    189.8 x  249.8     47 g  กรอบ iPad (ถอดได้)
+  W9    202.0 x   18.0     15 g  คานกั้นหลัง iPad ล่าง
+  W10   202.0 x   18.0     15 g  คานกั้นหลัง iPad บน
+  W11   202.0 x  132.0     72 g  หน้าช่องแสกน
+  W12   202.0 x    8.0      7 g  คานกั้นหลังฝา RPi
+CHECK: OK

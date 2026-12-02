@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>openbox cabinet (rough)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #eef0f2; font-family: system-ui, sans-serif; }
+  #legend { position: absolute; top: 12px; left: 12px; background: #fff; border: 1px solid #ccd; border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.55; }
+  #legend b { display: block; margin-bottom: 4px; }
+  .sw { display: inline-block; width: 11px; height: 11px; border: 1px solid #555; margin-right: 6px; vertical-align: -1px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="legend">
+  <b>ตู้ openbox แบบร่าง (MDF 6 มม.)</b>
+  <span id="dims"></span>
+  <span class="sw" style="background:#c9a77a"></span>ไม้ MDF<br>
+  <span class="sw" style="background:#e8d9b8"></span>ถาดใบเดียว (พื้น + ขอบ 3 ซม. + สันกลาง) วางบน load cell<br>
+  <span class="sw" style="background:#b0b6bd"></span>load cell<br>
+  <span class="sw" style="background:#8a5a3c"></span>ชิ้นกันมุม 4 มุม (ใต้พื้นถาด + เหนือขอบถาด)<br>
+  <span class="sw" style="background:#f2c230"></span>มอเตอร์เหลือง (หมุนประตู ใต้ฐาน)<br>
+  <span class="sw" style="background:#ffffff"></span>ชิ้นพิมพ์ 3D (บูชรับน้ำหนักประตู, แกนบน, ตัวจับ)<br>
+  <span class="sw" style="background:#2f6fd6"></span>servo ล็อก (ใต้ชั้น เกี่ยวขอบบนประตู)<br>
+  <span class="sw" style="background:#6b6f75"></span>โซลินอยด์ดีดประตู (ใต้ชั้น)<br>
+  <span class="sw" style="background:#d63a2f"></span>limit switch<br>
+  <span class="sw" style="background:#2e9e5b"></span>บอร์ด (Blue Pill, HX711, TB6612, DC-DC, MOSFET)
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// Units are cm. Plan coords: x = width (left->right), y = depth (0 = carcass front, + toward back), z = up.
+// three.js: X = x, Y = z, Z = -y (front faces the camera).
+
+// ---- Sizes (inside of each box). Boxes are deep, long side front-to-back. ----
+const T   = 0.6;  // MDF thickness
+const SW  = 23;   // small box inside width  (Thai Post D 22x35 fits)
+const LW  = 26;   // large box inside width  (Thai Post E 24x40 fits)
+const DIN = 41;   // inside depth
+const H   = 22;   // clear height above the tray floor
+const BAY = 8;    // electronics bay height
+
+const W = 3 * T + SW + LW;   // outer width
+const D = DIN + T;           // carcass depth incl. back
+const DIV0 = T + SW, DIV1 = DIV0 + T;
+const FLOOR = 3.6;           // tray floor bottom (load cell sits in the 3 cm below)
+const TR = FLOOR + T + 3;    // tray rim top
+const SHELF = FLOOR + T + H; // shelf bottom
+const TOP = SHELF + T + BAY; // top board bottom
+const HT = TOP + T;          // carcass height
+
+const params = new URLSearchParams(location.search);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef0f2);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const camPos = (params.get('cam') || '-40,66,82').split(',').map(Number);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 1, 1000);
+camera.position.set(...camPos);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(W / 2 - 8, 14, -D / 2);
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(-40, 90, 70);
+scene.add(sun);
+
+const lineMat = new THREE.LineBasicMaterial({ color: 0x3a3226 });
+const WOOD = 0xc9a77a, PLATE = 0xe8d9b8, METAL = 0xb0b6bd, YELLOW = 0xf2c230, CORNER = 0x8a5a3c,
+      PRINT = 0xffffff, SERVO = 0x2f6fd6, SOL = 0x6b6f75, SW_ = 0xd63a2f, PCB = 0x2e9e5b;
+
+// Sheet area tally (largest face of every MDF piece) and the weight that rides on the load cell
+let woodArea = 0, trayArea = 0;
+function box(x0, x1, y0, y1, z0, z1, color, opts = {}) {
+  const dims = [x1 - x0, y1 - y0, z1 - z0].sort((a, b) => b - a);
+  if ([WOOD, PLATE, CORNER].includes(color)) woodArea += dims[0] * dims[1];
+  if (color === PLATE) trayArea += dims[0] * dims[1];
+  const geo = new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0);
+  const mat = new THREE.MeshStandardMaterial({
+    color, roughness: 0.85,
+    transparent: !!opts.opacity, opacity: opts.opacity ?? 1, depthWrite: !opts.opacity,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set((x0 + x1) / 2, (z0 + z1) / 2, -(y0 + y1) / 2);
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat));
+  (opts.parent || scene).add(m);
+  return m;
+}
+function cyl(x, y, z0, z1, r, color, parent = scene) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - z0, 20),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+  m.position.set(x, (z0 + z1) / 2, -y);
+  parent.add(m);
+  return m;
+}
+
+// Feet (motors sit in this 3 cm space under the base)
+for (const [x, y] of [[2, 4], [W - 5, 4], [2, D - 3], [W - 5, D - 3]]) box(x, x + 3, y, y + 3, -3, 0, WOOD);
+
+// Carcass
+box(0, W, -3, D, 0, T, WOOD);                        // base, sticks out 3 cm in front for the motor shafts
+box(0, T, 0, D, T, HT, WOOD);                        // left side
+box(W - T, W, 0, D, T, HT, WOOD);                    // right side
+box(T, W - T, D - T, D, T, TOP, WOOD);               // back
+box(T, W - T, -3, D - T, SHELF, SHELF + T, WOOD);    // shelf under the electronics bay, lip for the top pins
+box(T, W - T, 0, D - T, TOP, HT, WOOD);              // top
+box(DIV0, DIV1, 0, D - T, TR + 0.3, SHELF, WOOD);    // divider, 3 mm above the tray's middle rib
+
+// One tray for both boxes on the single load cell: floor + 3 cm rim + middle rib under the divider
+box(0.9, W - 0.9, 0.3, D - 0.9, FLOOR, FLOOR + T, PLATE);
+box(0.9, W - 0.9, 0.3, 0.9, FLOOR + T, TR, PLATE);           // front rim (parcels go in over this lip)
+box(0.9, W - 0.9, D - 1.5, D - 0.9, FLOOR + T, TR, PLATE);   // back rim
+box(0.9, 1.5, 0.9, D - 1.5, FLOOR + T, TR, PLATE);           // left rim
+box(W - 1.5, W - 0.9, 0.9, D - 1.5, FLOOR + T, TR, PLATE);   // right rim
+box(DIV0, DIV1, 0.9, D - 1.5, FLOOR + T, TR, PLATE);         // middle rib
+
+// Bar load cell under the tray centre, long axis left-right
+const cx = W / 2, cy = D / 2;
+box(cx - 4, cx + 4, cy - 0.65, cy + 0.65, 1.9, 3.2, METAL);
+box(cx - 4, cx - 1.9, cy - 0.65, cy + 0.65, T, 1.9, METAL);  // spacer: fixed end down to the base
+box(cx + 1.9, cx + 4, cy - 0.65, cy + 0.65, 3.2, FLOOR, METAL); // spacer: free end up to the tray
+
+// Corner stops: block under each tray corner (1 mm below the floor) + lip on the side wall over the rim (3 mm)
+for (const [xa, xb] of [[T, 3.0], [W - 3.0, W - T]]) {
+  for (const [ya, yb] of [[0, 2.4], [D - 3.0, D - T]]) {
+    box(xa, xb, ya, yb, T, FLOOR - 0.1, CORNER);
+    box(xa, xb, ya, yb, TR + 0.3, TR + 0.9, CORNER);
+  }
+}
+
+// Doors: pivot on the outer front corner, stand on a printed bushing, turned by the yellow motor below
+function door(pivotX, x0, x1, angle) {
+  const g = new THREE.Group();
+  g.position.set(pivotX, 0, 0.3);
+  g.rotation.y = angle;
+  scene.add(g);
+  box(x0 - pivotX, x1 - pivotX, -0.3, 0.3, 1.3, SHELF - 0.2, WOOD, { parent: g });
+  const dir = x1 > pivotX + 1 ? 1 : -1;
+  box(dir > 0 ? 0 : -3, dir > 0 ? 3 : 0, -0.3, 1.2, 1.3, 2.0, PRINT, { parent: g }); // printed bracket keyed onto the shaft
+  return g;
+}
+// ?small=<rad>&large=<rad> sets how far each door is open (0 = closed)
+door(0.4, 0.1, DIV0 + 0.25, -Number(params.get('small') ?? 0));
+door(W - 0.4, DIV0 + 0.35, W - 0.1, Number(params.get('large') ?? 1.15));
+for (const px of [0.4, W - 0.4]) {
+  cyl(px, -0.3, T, 1.3, 1.1, PRINT);               // bushing on the base carries the door's weight
+  cyl(px, -0.3, -0.6, 1.3, 0.35, PRINT);           // motor shaft coupling up through the base
+  cyl(px, -0.3, SHELF - 0.2, SHELF, 0.35, PRINT);  // top pin under the shelf lip
+}
+box(-0.5, 6.0, -2.4, -0.3, -2.5, 0, YELLOW);
+box(W - 6.0, W + 0.5, -2.4, -0.3, -2.5, 0, YELLOW);
+
+// Under the shelf, next to each door's free edge: servo lock + solenoid kicker; limit switch mid-door
+const S0 = SHELF - 2.3, L0 = SHELF - 1.4;
+box(DIV0 - 2.6, DIV0 - 0.2, 0.6, 2.8, S0, SHELF, SERVO);
+box(DIV1 + 0.2, DIV1 + 2.6, 0.6, 2.8, S0, SHELF, SERVO);
+box(DIV0 - 6.4, DIV0 - 4.8, 0.4, 3.4, L0, SHELF, SOL);
+box(DIV1 + 4.8, DIV1 + 6.4, 0.4, 3.4, L0, SHELF, SOL);
+box(SW / 2 - 1, SW / 2 + 1, 0, 1, SHELF - 0.8, SHELF, SW_);
+box(DIV1 + LW / 2 - 1, DIV1 + LW / 2 + 1, 0, 1, SHELF - 0.8, SHELF, SW_);
+
+// Electronics bay
+const E = SHELF + T;
+box(4, 9.3, 8, 10.3, E, E + 0.4, PCB);     // Blue Pill
+box(12, 15.4, 8, 10, E, E + 0.4, PCB);     // HX711
+box(18, 20, 8, 10, E, E + 0.4, PCB);       // TB6612
+box(24, 28.5, 8, 10.3, E, E + 1.2, PCB);   // DC-DC
+box(32, 34.4, 8, 10, E, E + 0.5, PCB);     // MOSFET 1
+box(36, 38.4, 8, 10, E, E + 0.5, PCB);     // MOSFET 2
+box(T, W - T, -0.6, 0, E, HT - 0.1, WOOD, { opacity: 0.25 }); // removable front cover, drawn see-through
+
+// Legend numbers: MDF 6 mm weighs about 0.43 g per cm²; a 60x120 sheet is 7200 cm²
+const f = n => n.toFixed(1).replace(/\.0$/, '');
+document.getElementById('dims').innerHTML =
+  `นอก ${f(W)} x ${f(HT)} x ${f(D)} ซม. (+ขา 3 ซม.)<br>` +
+  `ช่องเล็ก ${SW} x ${H} x ${DIN}, ช่องใหญ่ ${LW} x ${H} x ${DIN} (กว้าง x สูง x ลึก)<br>` +
+  `ไม้ประมาณ ${Math.round(woodArea / 100) * 100} ซม.² (แผ่น 60x120 ราว ${(woodArea / 7200).toFixed(1)} แผ่น), ` +
+  `หนัก ~${(woodArea * 0.43 / 1000).toFixed(1)} กก., ถาด ~${(trayArea * 0.43 / 1000).toFixed(2)} กก.<br>`;
+
+function render() { renderer.render(scene, camera); }
+controls.addEventListener('change', render);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); render();
+});
+render();
+</script>
+</body>
+</html>

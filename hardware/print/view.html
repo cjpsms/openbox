@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ชิ้นพิมพ์ 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #F8F9FF; font: 14px "IBM Plex Sans Thai", sans-serif; color: #0D1233; }
+  #bar { position: fixed; top: 12px; left: 12px; display: flex; gap: 8px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #0D1233; background: #fff; border-radius: 6px; cursor: pointer; }
+  button[aria-pressed="true"] { background: #0D1233; color: #fff; }
+  #info { position: fixed; bottom: 12px; left: 12px; }
+</style>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="bar">
+  <button data-f="hub.stl">ดุมล่าง</button>
+  <button data-f="cap.stl">ฝาบน</button>
+  <button data-f="pin.stl">หมุดบน</button>
+  <button data-f="ring.stl">ห่วงใต้หลังคา</button>
+  <button data-f="catch.stl">ตัวรับกลอน</button>
+  <button data-f="arm.stl">แขนเซอร์โว</button>
+  <button data-f="finger.stl">นิ้วโซลินอยด์</button>
+  <button data-f="hub-fit-test.stl">ห่วงทดสอบแกน</button>
+</div>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(innerWidth, innerHeight); r.setPixelRatio(devicePixelRatio); document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#F8F9FF');
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 1, 2000);
+const ctl = new OrbitControls(cam, r.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899bb, 1.6));
+const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(60, -80, 120); scene.add(dl);
+let mesh;
+const params = new URLSearchParams(location.hash.slice(1));
+async function show(f) {
+  document.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === f));
+  const g = await new STLLoader().loadAsync(f);
+  g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3());
+  if (mesh) scene.remove(mesh);
+  mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#2547F5', roughness: 0.6 }));
+  mesh.position.sub(c); scene.add(mesh);
+  const d = Math.max(s.x, s.y, s.z) * 2.4;
+  const az = +(params.get('az') || 40) * Math.PI / 180, el = +(params.get('el') || 35) * Math.PI / 180;
+  cam.up.set(0, 0, 1);
+  cam.position.set(d * Math.cos(el) * Math.cos(az), -d * Math.cos(el) * Math.sin(az), d * Math.sin(el));
+  ctl.target.set(0, 0, 0); ctl.update();
+  document.getElementById('info').textContent = `${s.x.toFixed(1)} x ${s.y.toFixed(1)} x ${s.z.toFixed(1)} มม. (วางบนฐานพิมพ์ตามนี้)`;
+}
+document.querySelectorAll('button').forEach(b => b.onclick = () => show(b.dataset.f));
+show(params.get('f') || 'hub.stl');
+(function loop() { r.render(scene, cam); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

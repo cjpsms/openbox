@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตู้ openbox: วางอะไรตรงไหน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">
+{"imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<!-- pieces, boards and wire routes: written by cutfiles.py -->
+<script src="cut/model-data.js"></script>
+<style>
+/* Palette and fonts come from the openbox showcase page (ink / paper / cobalt, Bai Jamjuree + IBM Plex Sans Thai).
+   Sun yellow is the one accent: it only marks the selected part. Kraft tags = the part codes engraved on the wood. */
+:root{
+  --ink:#0D1233; --muted:#4A5179; --paper:#F8F9FF; --ice:#EAEEFF; --cobalt:#2547F5; --sun:#FFD43B; --kraft:#E9B25A;
+  --line:rgba(13,18,51,.14);
+  --display:"Bai Jamjuree","IBM Plex Sans Thai",system-ui,sans-serif;
+  --body:"IBM Plex Sans Thai",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--body);background:var(--paper);color:var(--ink);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.app{display:grid;grid-template-columns:350px 1fr;height:100vh}
+aside{overflow-y:auto;border-right:1px solid var(--line);padding:22px 18px 40px}
+main{position:relative;min-width:0;min-height:0;background:var(--paper)}
+#view{position:absolute;inset:0}
+#view canvas{display:block;touch-action:none}
+h1{font:700 23px/1.2 var(--display)}
+.lead{color:var(--muted);margin-top:8px;font-size:14px}
+h2{font:600 13px/1.3 var(--display);color:var(--muted);margin:22px 0 8px}
+h3{font:600 15px/1.3 var(--display);margin:14px 0 4px}
+.views{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:inherit;cursor:pointer}
+.views button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 12px;min-height:44px;font-size:14px}
+.views button:hover{border-color:var(--cobalt)}
+.views button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.hint{font-size:13px;color:var(--muted);margin-top:8px}
+.toggles label{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer;font-size:14px}
+.toggles input{width:18px;height:18px;accent-color:var(--cobalt);cursor:pointer}
+ul{list-style:none}
+.item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:7px 8px;min-height:40px;font-size:14px}
+.item:hover{background:var(--ice)}
+.item[aria-current="true"]{background:var(--ink);color:#fff}
+.item .nm{flex:1}
+.sw{width:22px;height:6px;border-radius:3px;flex:none}
+.tag{font:600 12px/1 var(--body);background:var(--kraft);color:var(--ink);padding:4px 6px;border-radius:3px;white-space:nowrap}
+.item[aria-current="true"] .tag{background:#fff}
+.note{font-size:13px;color:var(--muted);margin-top:6px}
+#status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 16px var(--display);color:var(--muted);padding:24px;text-align:center}
+#status.err{color:#B42318}
+#status[hidden],.lbl[hidden]{display:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;transform:translate(-50%,-100%);background:var(--ink);color:#fff;font-size:12px;line-height:1.3;padding:3px 7px;border-radius:4px;white-space:nowrap;margin-top:-8px}
+.lbl.sel{background:var(--sun);color:var(--ink);font-weight:600}
+#card{position:absolute;left:16px;bottom:16px;max-width:400px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px 16px;box-shadow:0 6px 24px rgba(13,18,51,.12)}
+#card[hidden]{display:none}
+#card .zone{font-size:13px;color:var(--muted);padding-right:56px}
+#card h3{margin:2px 0 6px;font-size:17px;padding-right:56px}
+#card p{font-size:14px}
+#card .on{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+#card .warn{margin-top:8px;font-size:13px;color:#8A5300}
+#card .x{position:absolute;top:8px;right:8px;border:1px solid var(--line);background:#fff;border-radius:6px;min-width:44px;min-height:36px;font-size:13px}
+@media (max-width:820px){
+  .app{grid-template-columns:1fr;grid-template-rows:64vh auto;height:auto}
+  main{order:-1;height:64vh;border-bottom:1px solid var(--line)}
+  aside{border-right:0;padding:18px 16px 40px}
+  #card{left:8px;right:8px;bottom:8px;max-width:none;max-height:46%;overflow-y:auto}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>ตู้ openbox: วางอะไรตรงไหน</h1>
+    <p class="lead">ไม้ทุกชิ้นมาจากไฟล์ตัดชุดเดียวกับ <span class="tag">sheet1</span> <span class="tag">sheet2</span> ส่วนบอร์ดกับกลไกเป็นกล่องขนาดประมาณ เพราะยังไม่ได้วัดของจริง</p>
+
+    <h2>มุมมอง</h2>
+    <div class="views" id="views">
+      <button data-view="over">ภาพรวม</button>
+      <button data-view="front">ด้านหน้า</button>
+      <button data-view="ledge">ใต้ขอบหน้า</button>
+      <button data-view="under">ใต้ถาด</button>
+      <button data-view="tower">เสา มองจากหลัง</button>
+    </div>
+    <p class="hint">ลากเพื่อหมุน เลื่อนล้อหรือถ่างนิ้วเพื่อซูม คลิกขวาลากหรือลากสองนิ้วเพื่อเลื่อน</p>
+
+    <h2>แสดง</h2>
+    <div class="toggles">
+      <label><input type="checkbox" id="t-xray" checked> มองทะลุไม้</label>
+      <label><input type="checkbox" id="t-open"> เปิดประตู</label>
+      <label><input type="checkbox" id="t-tray"> ซ่อนถาด</label>
+      <label><input type="checkbox" id="t-labels"> ชื่อทุกชิ้น</label>
+    </div>
+
+    <h2>อุปกรณ์ (แตะเพื่อดูว่าติดตรงไหน)</h2>
+    <div id="parts"></div>
+
+    <h2>สายไฟ</h2>
+    <ul id="wires"></ul>
+    <p class="note">แตะชิ้นไม้ในโมเดลก็ได้ จะบอกรหัสกับชื่อชิ้น</p>
+  </aside>
+
+  <main>
+    <div id="view" aria-label="โมเดล 3 มิติของตู้ หมุนและซูมได้"></div>
+    <div id="labels"></div>
+    <div id="status" role="status">กำลังโหลดโมเดล 3 มิติ</div>
+    <div id="card" hidden role="region" aria-live="polite" aria-label="รายละเอียดชิ้นที่เลือก">
+      <button class="x" id="card-x" aria-label="ปิดรายละเอียด">ปิด</button>
+      <p class="zone" id="c-zone"></p>
+      <h3 id="c-name"></h3>
+      <p id="c-info"></p>
+      <p class="on" id="c-on"></p>
+      <p class="warn" id="c-warn" hidden>ยังไม่ได้ออกแบบชิ้นนี้ ตำแหน่งในโมเดลเป็นค่าประมาณ</p>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+const statusEl = document.getElementById('status');
+function fail(msg) { statusEl.hidden = false; statusEl.textContent = msg; statusEl.classList.add('err'); }
+
+let THREE, OrbitControls;
+if (!window.MODEL) {
+  fail('ไม่พบข้อมูลโมเดล (cut/model-data.js) ให้รัน cutfiles.py ก่อน แล้วเปิดไฟล์นี้จากโฟลเดอร์ hardware');
+} else {
+  try {
+    THREE = await import('three');
+    ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+  } catch (e) {
+    fail('โหลดไลบรารี 3 มิติไม่ได้ หน้านี้ต้องต่ออินเทอร์เน็ตตอนเปิด');
+  }
+  if (THREE) {
+    try { start(); } catch (e) { console.error(e); fail('เปิดโมเดลไม่ได้ (เบราว์เซอร์นี้อาจปิด WebGL อยู่)'); }
+  }
+}
+
+function start() {
+  const M = window.MODEL;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const host = document.getElementById('view');
+  const V = (x, y, z) => new THREE.Vector3(x, y, -z);          // model z points to the back, three.js z to the viewer
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  host.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#F8F9FF');
+  const camera = new THREE.PerspectiveCamera(32, 1, 5, 9000);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = !reduced;
+  controls.dampingFactor = 0.12;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8f97bd, 1.5));
+  const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(-400, 900, 800); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.7); fill.position.set(900, -500, -700); scene.add(fill);
+
+  // ---------- wood ----------
+  const WOOD = { cab: '#D7B78A', door: '#E7D1AC', tray: '#C7A06A', tower: '#DCBD92', mech: '#CDAA7B' };
+  const woodMat = {}, edgeMat = new THREE.LineBasicMaterial({ color: '#5B4630', transparent: true, opacity: 0.55 });
+  for (const [g, c] of Object.entries(WOOD))
+    woodMat[g] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0, transparent: true });
+
+  const axis = k => k === 0 ? [1, 0, 0] : k === 1 ? [0, 1, 0] : [0, 0, -1];
+  function flipWinding(g) {
+    for (const name of ['position', 'normal', 'uv']) {
+      const at = g.getAttribute(name); if (!at) continue;
+      const s = at.itemSize, a = at.array;
+      for (let i = 0; i < at.count; i += 3) for (let k = 0; k < s; k++) {
+        const i1 = (i + 1) * s + k, i2 = (i + 2) * s + k, t = a[i1]; a[i1] = a[i2]; a[i2] = t;
+      }
+      at.needsUpdate = true;
+    }
+  }
+  function plateGeom(p) {
+    const shape = new THREE.Shape(p.outer.map(([a, b]) => new THREE.Vector2(a, b)));
+    for (const h of p.holes) shape.holes.push(new THREE.Path(h.map(([a, b]) => new THREE.Vector2(a, b))));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: p.t, bevelEnabled: false, curveSegments: 6 });
+    const c = axis(p.pq[0]), d = axis(p.pq[1]), n = axis(p.n);
+    const m = new THREE.Matrix4().set(c[0], d[0], n[0], n[0] * p.lo,
+                                      c[1], d[1], n[1], n[1] * p.lo,
+                                      c[2], d[2], n[2], n[2] * p.lo,
+                                      0, 0, 0, 1);
+    g.applyMatrix4(m);
+    if (m.determinant() < 0) flipWinding(g);
+    return g;
+  }
+
+  const pivots = {};
+  for (const [code, d] of Object.entries(M.doors)) {
+    const g = new THREE.Group(); g.position.copy(V(d.xa, 0, M.zd)); scene.add(g);
+    pivots[code] = g; pivots[d.rib] = g;
+  }
+  function addTo(obj, door) {
+    if (door && pivots[door]) { const p = pivots[door]; obj.position.sub(p.position); p.add(obj); }
+    else scene.add(obj);
+  }
+
+  const plateMeshes = [], trayMeshes = [];
+  for (const p of M.plates) {
+    const g = plateGeom(p);
+    const mesh = new THREE.Mesh(g, woodMat[p.group]);
+    mesh.userData = { plate: p };
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), edgeMat);
+    mesh.add(edges);
+    addTo(mesh, pivots[p.code] ? p.code : null);
+    plateMeshes.push(mesh);
+    if (p.group === 'tray' || p.code === 'M4') trayMeshes.push(mesh);
+  }
+
+  // ---------- parts ----------
+  const KIND = { tt: '#F2C230', servo: '#2F5FD0', sol: '#9AA3AE', metal: '#A7ADB6', switch: '#2A2D3A', printed: '#B9C3E8',
+                 board: '#2E7D4F', bluepill: '#1F4FA8', rpi: '#2E7D4F', cell: '#C9CED4', dark: '#2A2D3A', jack: '#3A3E4E',
+                 ipad: '#1D2030', cam: '#2A2D3A', led: '#FFF1A6' };
+  const items = new Map();       // id -> {data, meshes, center, label, kind:'part'|'wire'}
+  const pickables = [];
+  function mat(kind) {
+    const m = new THREE.MeshStandardMaterial({ color: KIND[kind] || '#888', roughness: kind === 'metal' || kind === 'cell' ? 0.45 : 0.7,
+                                               metalness: kind === 'metal' || kind === 'cell' ? 0.35 : 0 });
+    if (kind === 'printed') { m.transparent = true; m.opacity = 0.8; }
+    if (kind === 'led') { m.emissive = new THREE.Color('#FFE27A'); m.emissiveIntensity = 0.6; }
+    return m;
+  }
+  for (const pt of M.parts) {
+    const group = new THREE.Group(), meshes = [];
+    for (const pr of pt.prims) {
+      let geo, pos;
+      if (pr.b) {
+        const [x0, y0, z0, x1, y1, z1] = pr.b;
+        geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+        pos = V((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      } else {
+        const [x, z, r, y0, y1] = pr.cy;
+        geo = new THREE.CylinderGeometry(r, r, y1 - y0, 20);
+        pos = V(x, (y0 + y1) / 2, z);
+      }
+      const m = new THREE.Mesh(geo, mat(pr.k || pt.kind));
+      m.position.copy(pos); m.userData.id = pt.id;
+      group.add(m); meshes.push(m); pickables.push(m);
+    }
+    addTo(group, pt.door);
+    items.set(pt.id, { data: pt, meshes, obj: group, type: 'part' });
+  }
+
+  // ---------- wires ----------
+  const WIRE = { bundle: '#7A4CC2', cell: '#2A9D5C', uart: '#2547F5', usb: '#4A4F63', p12: '#D62828', p5: '#E07B00', pdc: '#1E2233' };
+  for (const w of M.wires) {
+    const path = new THREE.CurvePath();
+    for (let i = 0; i + 1 < w.pts.length; i++) path.add(new THREE.LineCurve3(V(...w.pts[i]), V(...w.pts[i + 1])));
+    const geo = new THREE.TubeGeometry(path, Math.max(8, w.pts.length * 10), w.r, 8, false);
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: WIRE[w.kind], roughness: 0.6 }));
+    const id = w.group || w.id;
+    m.userData.id = id;
+    scene.add(m); pickables.push(m);
+    if (!items.has(id)) items.set(id, { data: w, meshes: [], obj: null, type: 'wire' });
+    if (!w.group) items.get(id).data = w;            // branches may come first; the card shows the main wire
+    items.get(id).meshes.push(m);
+  }
+
+  // ---------- side list ----------
+  const zones = new Map();
+  for (const pt of M.parts) { if (!zones.has(pt.zone)) zones.set(pt.zone, []); zones.get(pt.zone).push(pt); }
+  const partsEl = document.getElementById('parts'), wiresEl = document.getElementById('wires');
+  const buttons = new Map();
+  for (const [zone, list] of zones) {
+    const h = document.createElement('h3'); h.textContent = zone; partsEl.appendChild(h);
+    const ul = document.createElement('ul');
+    for (const pt of list) ul.appendChild(listButton(pt.id, pt.name, pt.on ? pt.on.split(', ')[0] : '', null));
+    partsEl.appendChild(ul);
+  }
+  for (const w of M.wires) if (!w.group) wiresEl.appendChild(listButton(w.id, w.name, '', WIRE[w.kind]));
+  function listButton(id, name, tag, color) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.className = 'item'; b.type = 'button';
+    if (color) { const s = document.createElement('span'); s.className = 'sw'; s.style.background = color; b.appendChild(s); }
+    const n = document.createElement('span'); n.className = 'nm'; n.textContent = name; b.appendChild(n);
+    if (tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; b.appendChild(t); }
+    b.addEventListener('click', () => select(id, true));
+    buttons.set(id, b); li.appendChild(b); return li;
+  }
+
+  // ---------- labels ----------
+  const labelsEl = document.getElementById('labels');
+  const box3 = new THREE.Box3(), tmp = new THREE.Vector3();
+  for (const [id, it] of items) {
+    if (it.type === 'wire') continue;
+    const el = document.createElement('div'); el.className = 'lbl'; el.textContent = shortName(it.data.name); el.hidden = true;
+    labelsEl.appendChild(el); it.label = el;
+  }
+  function shortName(s) { return s.replace(/\s*\(.*\)\s*/g, '').trim(); }
+  function centerOf(it) {
+    box3.makeEmpty();
+    for (const m of it.meshes) box3.expandByObject(m);
+    return box3.getCenter(new THREE.Vector3()).setY(box3.max.y);
+  }
+
+  // ---------- selection ----------
+  const card = document.getElementById('card');
+  let selected = null;
+  function setGlow(it, on) {
+    for (const m of it.meshes) {
+      m.material.emissive = m.material.emissive || new THREE.Color();
+      if (on) { m.userData.prevE = m.material.emissive.clone(); m.userData.prevI = m.material.emissiveIntensity;
+                m.material.emissive.set('#FFD43B'); m.material.emissiveIntensity = 0.75; }
+      else if (m.userData.prevE) { m.material.emissive.copy(m.userData.prevE); m.material.emissiveIntensity = m.userData.prevI; }
+    }
+  }
+  function select(id, focus) {
+    if (selected) { setGlow(items.get(selected), false); buttons.get(selected)?.removeAttribute('aria-current'); }
+    selected = id;
+    if (!id) { card.hidden = true; return; }
+    const it = items.get(id);
+    setGlow(it, true);
+    buttons.get(id)?.setAttribute('aria-current', 'true');
+    showCard(it.type === 'wire' ? 'สายไฟ' : it.data.zone, it.data.name, it.data.info, it.data.on, it.data.approx);
+    if (focus) focusOn(centerOf(it));
+  }
+  function showCard(zone, name, info, on, approx) {
+    document.getElementById('c-zone').textContent = zone;
+    document.getElementById('c-name').textContent = name;
+    document.getElementById('c-info').textContent = info;
+    const onEl = document.getElementById('c-on'); onEl.replaceChildren();
+    if (on) {
+      onEl.append('ติดกับชิ้นไม้');
+      for (const c of on.split(', ')) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = c; onEl.append(t); }
+    }
+    document.getElementById('c-warn').hidden = !approx;
+    card.hidden = false;
+  }
+  document.getElementById('card-x').addEventListener('click', () => select(null));
+  addEventListener('keydown', e => { if (e.key === 'Escape') select(null); });
+
+  // click in the model: parts and wires first, then wood
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  let downAt = null;
+  function hit(e, list) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray.intersectObjects(list, false).filter(h => h.object.visible && h.object.parent?.visible !== false)[0];
+  }
+  renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+    const h = hit(e, pickables);
+    if (h) { select(h.object.userData.id, false); return; }
+    const w = hit(e, plateMeshes.filter(m => m.visible));
+    if (w) {
+      select(null);
+      const p = w.object.userData.plate;
+      showCard('ชิ้นไม้', p.name, 'รหัสนี้ยิงไว้ด้านในของชิ้น ดูตำแหน่งบนแผ่นไม้ได้ใน preview.png', p.code, false);
+    } else select(null);
+  });
+  renderer.domElement.addEventListener('pointermove', e => {
+    if (e.buttons) return;
+    renderer.domElement.style.cursor = hit(e, pickables) ? 'pointer' : 'grab';
+  });
+
+  // ---------- toggles ----------
+  const tX = document.getElementById('t-xray'), tO = document.getElementById('t-open'),
+        tT = document.getElementById('t-tray'), tL = document.getElementById('t-labels');
+  function applyToggles() {
+    for (const m of Object.values(woodMat)) { m.opacity = tX.checked ? 0.22 : 1; m.depthWrite = !tX.checked; m.needsUpdate = true; }
+    edgeMat.opacity = tX.checked ? 0.35 : 0.55;
+    for (const g of new Set(Object.values(pivots))) g.rotation.y = tO.checked ? -100 * Math.PI / 180 : 0;
+    for (const m of trayMeshes) m.visible = !tT.checked;
+  }
+  for (const t of [tX, tO, tT, tL]) t.addEventListener('change', applyToggles);
+
+  // ---------- views ----------
+  const VIEWS = {
+    over:  { pos: [1020, 700, 1060], tgt: [330, 190, -150] },
+    front: { pos: [330, 260, 1650], tgt: [330, 230, -120] },
+    ledge: { pos: [250, -430, 720], tgt: [250, 20, -40] },
+    under: { pos: [330, -1350, -110], tgt: [330, 30, -170] },
+    tower: { pos: [1160, 700, -880], tgt: [560, 150, -20] },
+  };
+  const viewBtns = [...document.querySelectorAll('#views button')];
+  function setView(name) {
+    const v = VIEWS[name] || VIEWS.over;
+    camera.position.set(...v.pos); controls.target.set(...v.tgt); controls.update();
+    for (const b of viewBtns) b.setAttribute('aria-pressed', String(b.dataset.view === name));
+  }
+  for (const b of viewBtns) b.addEventListener('click', () => setView(b.dataset.view));
+  controls.addEventListener('start', () => viewBtns.forEach(b => b.setAttribute('aria-pressed', 'false')));
+  function focusOn(c) {
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    controls.target.copy(c);
+    camera.position.copy(c).addScaledVector(dir, 520);
+    controls.update();
+  }
+
+  // ---------- size + loop ----------
+  function resize() {
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(host);
+  resize();
+
+  // labels never sit on top of each other: try a few rows up/down, else hide (the selected one always shows, first)
+  function placeLabels() {
+    const r = host.getBoundingClientRect(), placed = [];
+    const order = [...items].filter(([, it]) => it.label).sort((a, b) => (b[0] === selected) - (a[0] === selected));
+    for (const [id, it] of order) {
+      if (!(tL.checked || id === selected)) { it.label.hidden = true; continue; }
+      const c = centerOf(it).project(camera);
+      if (c.z > 1 || Math.abs(c.x) > 1.05 || Math.abs(c.y) > 1.05) { it.label.hidden = true; continue; }
+      it.label.hidden = false;
+      it.label.classList.toggle('sel', id === selected);
+      const w = it.label.offsetWidth, h = it.label.offsetHeight;
+      const x = (c.x + 1) / 2 * r.width, y0 = (1 - c.y) / 2 * r.height;
+      let y = null;
+      for (const dy of [0, -(h + 3), h + 3, -2 * (h + 3), 2 * (h + 3)]) {
+        const b = [x - w / 2, y0 + dy - h - 8, x + w / 2, y0 + dy - 8];
+        if (!placed.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) { y = y0 + dy; placed.push(b); break; }
+      }
+      if (y === null) { it.label.hidden = true; continue; }
+      it.label.style.left = x + 'px';
+      it.label.style.top = y + 'px';
+    }
+  }
+  function loop() {
+    controls.update();
+    renderer.render(scene, camera);
+    placeLabels();
+    requestAnimationFrame(loop);
+  }
+
+  // settings from the address (used for the saved pictures): #view=ledge&xray=0&open=1&tray=0&labels=1&sel=svL
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (q.has('xray')) tX.checked = q.get('xray') !== '0';
+  if (q.has('open')) tO.checked = q.get('open') === '1';
+  if (q.has('tray')) tT.checked = q.get('tray') === '0';
+  if (q.has('labels')) tL.checked = q.get('labels') === '1';
+  applyToggles();
+  setView(q.get('view') || 'over');
+  if (q.has('sel') && items.has(q.get('sel'))) select(q.get('sel'), false);
+  statusEl.hidden = true;
+  loop();
+}
+</script>
+</body>
+</html>
