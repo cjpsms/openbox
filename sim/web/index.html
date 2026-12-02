@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>openbox ตัวจำลองทั้งระบบ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/web/sim.css">
+<script type="importmap">
+{"imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script src="/model-data.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <strong>openbox</strong>
+    <span>ตัวจำลองทั้งระบบ</span>
+  </div>
+  <p class="sysline" id="sysline" role="status">กำลังเริ่มระบบ...</p>
+  <div class="topbtns">
+    <button type="button" id="b-auto" class="btn">รันเทสต์อัตโนมัติ</button>
+    <button type="button" id="b-reset" class="btn ghost">เริ่มใหม่ทั้งระบบ</button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- customer phone -->
+  <section class="phone" id="chat-customer" aria-label="แชทลูกค้า">
+    <header class="phone-head">
+      <div><b>บอทลูกค้า</b><small>คุณเล่นเป็นลูกค้า (Telegram จำลอง)</small></div>
+      <span class="dot" data-k="customer" title="บอทกำลังรอข้อความ"></span>
+    </header>
+    <ol class="msgs" aria-live="polite"></ol>
+    <div class="replykb" hidden></div>
+    <div class="quick">
+      <button type="button" data-text="/start">/start</button>
+      <button type="button" data-text="/pickup">/pickup</button>
+      <button type="button" data-photo="student_id">รูปบัตรนักเรียน</button>
+      <button type="button" data-photo="order">รูปคำสั่งซื้อ</button>
+      <button type="button" data-photo="slip">รูปสลิป</button>
+      <button type="button" data-photo="other">รูปอื่น</button>
+    </div>
+    <form class="photo-form" hidden></form>
+    <form class="composer">
+      <label class="sr" for="in-customer">ข้อความถึงบอทลูกค้า</label>
+      <input id="in-customer" autocomplete="off" placeholder="พิมพ์ข้อความ">
+      <button type="submit" class="btn small">ส่ง</button>
+    </form>
+  </section>
+
+  <!-- cabinet -->
+  <section class="cabinet" aria-label="ตู้">
+    <div class="view-wrap">
+      <div id="view" class="view"></div>
+      <p class="view-msg" id="view-msg">กำลังโหลดโมเดลตู้...</p>
+      <div class="view-tools">
+        <label class="slider">ความทึบของไม้ <input type="range" id="opacity" min="0" max="100" value="25"></label>
+        <div class="seg" role="group" aria-label="มุมมอง">
+          <button type="button" data-view="front" class="on">หน้า</button>
+          <button type="button" data-view="over">เฉียง</button>
+          <button type="button" data-view="mech">กลไกประตู</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="doors" id="doors"></div>
+    <p class="hint" id="door-rule"></p>
+
+    <div class="row2">
+      <div class="panel">
+        <h2>เวลา</h2>
+        <p class="big-line" id="clock-state">เวลาจริง</p>
+        <div class="formbtns">
+          <button type="button" class="btn ghost small" data-hours="12">+12 ชม.</button>
+          <button type="button" class="btn ghost small" data-hours="24">+1 วัน</button>
+          <button type="button" class="btn ghost small" data-reset="1">กลับเป็นตอนนี้</button>
+        </div>
+        <p class="hint">ใช้ลองค่าฝาก: ฟรี 24 ชม. หลังของเข้าตู้ แล้ววันละ 5 บาท ค้างเกิน 2 วันกล่องถูกปลดล็อกและไม่รับประกันของ</p>
+      </div>
+      <div class="panel scanner" id="scanner">
+        <h2>จุดสแกน (กล้อง USB + ไฟ)</h2>
+        <p class="scan-state" id="scan-state">ยังไม่ได้เปิดสแกน</p>
+        <div class="qr-btns">
+          <button type="button" id="qr-latest" class="btn small" disabled>ส่อง QR จากแชทลูกค้า</button>
+          <button type="button" id="qr-fake" class="btn ghost small" disabled>ส่อง QR ปลอม</button>
+        </div>
+        <form id="label-form" class="fields">
+          <label>ชื่อผู้รับ <input name="recipient_name"></label>
+          <label>เบอร์ 4 ตัวท้าย <input name="phone_last4" inputmode="numeric" maxlength="4"></label>
+          <label>เลขพัสดุ <input name="tracking_no"></label>
+          <label>ขนส่ง <input name="carrier" value="Kerry Express"></label>
+          <fieldset class="pf"><legend>อ่านฉลาก</legend>
+            <label><input type="radio" name="ok" value="1" checked> อ่านออก</label>
+            <label><input type="radio" name="ok" value="0"> อ่านไม่ออก</label>
+          </fieldset>
+          <p class="door-msg" id="scan-msg" role="status"></p>
+          <div class="formbtns">
+            <button type="button" id="label-fill" class="btn ghost small">เอาข้อมูลจากออเดอร์ล่าสุด</button>
+            <button type="submit" id="label-send" class="btn small" disabled>วางฉลากใต้กล้อง</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- rider phone -->
+  <section class="phone" id="chat-rider" aria-label="แชทไรเดอร์">
+    <header class="phone-head">
+      <div><b>บอทไรเดอร์</b><small>คุณเล่นเป็นไรเดอร์ (Telegram จำลอง)</small></div>
+      <span class="dot" data-k="rider" title="บอทกำลังรอข้อความ"></span>
+    </header>
+    <ol class="msgs" aria-live="polite"></ol>
+    <div class="replykb" hidden></div>
+    <div class="quick">
+      <button type="button" data-text="/start">/start</button>
+      <button type="button" data-text="/drop">/drop</button>
+      <button type="button" data-text="ไรเดอร์ทดสอบ">พิมพ์ชื่อ</button>
+      <button type="button" data-photo="rider_card">รูปบัตรพนักงาน</button>
+      <button type="button" data-photo="other">รูปอื่น</button>
+    </div>
+    <form class="photo-form" hidden></form>
+    <form class="composer">
+      <label class="sr" for="in-rider">ข้อความถึงบอทไรเดอร์</label>
+      <input id="in-rider" autocomplete="off" placeholder="พิมพ์ข้อความ">
+      <button type="submit" class="btn small">ส่ง</button>
+    </form>
+  </section>
+</main>
+
+<section class="lower">
+  <div class="panel ipad-panel">
+    <h2>จอ iPad หน้าตู้</h2>
+    <p class="hint">ในโปรเจกต์ยังไม่มีการออกแบบจอนี้ หน้านี้เป็นแค่ข้อเสนอ ดึงข้อมูลจากฐานข้อมูลของ api จริง</p>
+    <div class="ipad"><div class="ipad-screen" id="ipad"></div></div>
+  </div>
+
+  <div class="panel">
+    <h2>แอดมิน</h2>
+    <p class="hint">ยังไม่มีบอทแอดมิน ปุ่มเหล่านี้เรียก api ตรงๆ (บังคับเปิดต้องมีรหัสแอดมิน)</p>
+    <div class="formbtns">
+      <button type="button" class="btn ghost small" data-force="box-1">บังคับเปิด box-1 (ใหญ่)</button>
+      <button type="button" class="btn ghost small" data-force="box-2">บังคับเปิด box-2 (เล็ก)</button>
+    </div>
+    <p class="door-msg" id="force-msg" role="status"></p>
+    <ul class="admin" id="admin"></ul>
+  </div>
+
+  <div class="panel">
+    <h2>สาย serial RPi กับ STM32</h2>
+    <ol class="serial" id="serial"></ol>
+  </div>
+
+  <div class="panel wide">
+    <h2>ฐานข้อมูล (openbox.db ของรอบนี้)</h2>
+    <div class="tables" id="tables"></div>
+  </div>
+
+  <div class="panel">
+    <h2>เกิดอะไรขึ้นบ้าง</h2>
+    <ol class="log" id="log"></ol>
+  </div>
+
+  <div class="panel" id="auto-panel" hidden>
+    <h2>เทสต์อัตโนมัติ</h2>
+    <pre class="auto" id="auto"></pre>
+  </div>
+</section>
+
+<script type="module" src="/web/sim.js"></script>
+</body>
+</html>

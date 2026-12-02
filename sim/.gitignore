@@ -1,0 +1,5 @@
+run/
+run-test/
+autoplay.log
+last-test.json
+__pycache__/
