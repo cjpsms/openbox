@@ -71,7 +71,7 @@ def make(D, T, bore=BORE):
 
         # top cap: door top corner notched (xa-11 .. xa+8, from DY1-10)
         cap = box(xa - 8, DY1 - 14, zd - 7, xa + 32, DY1 + 2, zd + 7)
-        cap -= door_slot(0, DY1 + SLOT / 2) - box(xa - 30, DY1 - 10 + SLOT / 2, zd - s, xa + 8 - SLOT / 2, 300, zd + s)
+        cap -= door_slot(0, DY1 + SLOT / 2) - box(xa - 30, DY1 - 10 + SLOT / 2, zd - s, xa + 8 - SLOT / 2, DY1 + 100, zd + s)
         cap -= ycyl(xa, zd, 5.1, DY1 - 8, DY1 + 3)
         out[f"cap{k}"] = (cap, f"door{k}")
 

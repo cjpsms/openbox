@@ -654,10 +654,11 @@ def s_scanner_timeout(sim: Sim):
 
 
 def s_box_sizes(sim: Sim):
-    """Static check: the sizes the customer bot offers vs the cabinet's inner space (from hardware/cutfiles.py layout:
-    small compartment x 6..206, large x 212..452, tray top y 68 to roof 248, depth 0..360 mm)."""
+    """Static check: the sizes the customer bot offers vs the cabinet's inner space (SW, LW, DIN, H in hardware/cutfiles.py)."""
     import re
-    inner = {"small": (200, 180, 360), "large": (240, 180, 360)}
+    hw = (HERE.parent / "hardware" / "cutfiles.py").read_text()
+    sw, lw, din, h = (int(v) for v in re.search(r"SW, LW, DIN, H = (\d+), (\d+), (\d+), (\d+)", hw).groups())
+    inner = {"small": (sw, h, din), "large": (lw, h, din)}
     src = (HERE.parent / "telegram-bot" / "bot.py").read_text()
     for size in ("small", "large"):
         m = re.search(rf'"{size}": "[^"]*?(\d+)x(\d+)x(\d+)', src)

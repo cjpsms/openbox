@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""openbox cabinet + side tower -> laser cut files for 2 sheets of 6 mm wood (600 x 1200).
+"""openbox cabinet + side tower -> laser cut files for 3 sheets of 6 mm wood (600 x 1200).
 
 Run:  .venv/bin/python cutfiles.py [--t 6.0] [--kerf 0.1]
       (--t = measured sheet thickness, --kerf = laser kerf; regenerate after measuring)
@@ -38,14 +38,14 @@ SHEET_W, SHEET_H, MARGIN, GAP = 1200.0, 600.0, 5.0, 3.0
 DENSITY = 0.73e-3          # g/mm3, MDF
 
 # ---- design numbers -------------------------------------------------------------------------
-SW, LW, DIN, H = 200, 240, 360, 180      # small / large box inside width, depth, clear height
+SW, LW, DIN, H = 220, 310, 450, 260      # small / large box inside width, depth, clear height: see SIZES.md
 FR = 30                                   # front frame depth in front of the box openings
 LEG = 32                                  # space under the base for motors, servos, solenoids
 CELL_H = 12.7                             # bar load cell height
 KIT = (115.0, 98.0, 2.5, 24.0)            # cj's cell kit: plastic plates 115 x 98 x 2.5, outside height 24, cell in the middle
 BEARING = (26.0, 10.0, 8.0)               # 6000-2RS: outside, bore, width
 TT_PIN = 11.5                             # TT gearbox: locating pin 11.5 from the shaft, shaft 10 from the gearbox end (cj)
-TOWER_IN_W, TOWER_IN_D = 190, 100         # tower inside width / depth
+TOWER_IN_W, TOWER_IN_D = 190, 130         # tower inside width / depth (RPi USB plugs need ~30 mm before the back panel)
 IPAD_W, IPAD_H, IPAD_T = 178.5, 247.6, 6.1
 IPAD_SCREEN_W, IPAD_SCREEN_H = 157.8, 227.1
 
@@ -114,7 +114,7 @@ def build():
     HT = RU + T                               # cabinet top
     ZB = DIN + T                              # cabinet back
     DX0, DX1 = T + SW, 2 * T + SW             # divider
-    ZC = 180.0                                # load cell axis (z)
+    ZC = DIN / 2                              # load cell axis (z): under the tray centre
     XC = W / 2                                # tray centre (x)
     ZD = -10.0                                # door mid-plane
     TW0, TW1 = W, W + TOWER_IN_W              # tower inside x
@@ -125,9 +125,12 @@ def build():
 
     # doors: hinge axis (TT motor shaft below, bearing in the roof above), hinge edge 10 mm past the axis
     doors = {
-        "S": dict(xa=T + 16, x0=T + 6, x1=DX0 + T / 2 - 1.5, lock=190.0, kick=144.0, hand="left"),
-        "L": dict(xa=DX1 + 8.5, x0=DX1 - 1.5, x1=W - T - 3, lock=436.0, kick=395.0, hand="left"),
+        "S": dict(xa=T + 16, x0=T + 6, x1=DX0 + T / 2 - 1.5, hand="left"),
+        "L": dict(xa=DX1 + 8.5, x0=DX1 - 1.5, x1=W - T - 3, hand="left"),
     }
+    # lock arm + solenoid finger sit a fixed distance in from the door's free end (same as the first build)
+    doors["S"].update(lock=doors["S"]["x1"] - 17.5, kick=doors["S"]["x1"] - 63.5)
+    doors["L"].update(lock=doors["L"]["x1"] - 13.0, kick=doors["L"]["x1"] - 54.0)
     DY0, DY1 = BT + 8, RU - 9                   # 9 mm headroom: lift the door 6 mm to drop the hub collar into C6
 
     # ---------------- cabinet ----------------
@@ -157,7 +160,7 @@ def build():
     for c in (c8, c9):
         for x in (60, W - 60):
             c.cuts.append(circ(x, 18, 20))
-    mod(c8, 100, 9, 135, 30, "HX711")                                 # close to the cell: short analog wires
+    mod(c8, XC - 129, 9, XC - 94, 30, "HX711")                                 # close to the cell: short analog wires
     # cell kit centred under the tray; plate may lie either way round, so keep 60 mm clear on every side
     KH = 60.0
     c10 = add("C10", "ฐาน load cell", (XC - KH, LEG, ZC - KH), (XC + KH, BT, ZC + KH), 1, +1, 30, "cab")
@@ -193,7 +196,7 @@ def build():
     add("T3", "ขอบใต้ถาด หลัง", (TX0, FU - RH, TZ1 - T), (TX1t, FT, TZ1), 2, -1, 60, "tray")
     add("T4", "ขอบใต้ถาด ซ้าย", (TX0, FU - RH, TZ0), (TX0 + T, FT, TZ1), 0, +1, 60, "tray")
     add("T5", "ขอบใต้ถาด ขวา", (TX1t - T, FU - RH, TZ0), (TX1t, FT, TZ1), 0, +1, 60, "tray")
-    for code, x in (("T6", 140.0), ("T7", 300.0)):
+    for code, x in (("T6", XC - 85), ("T7", XC + 85)):        # clear of the 115 x 98 cell plate
         add(code, "ซี่ใต้ถาด ตามยาว", (x - T / 2, FU - RH, TZ0 + T), (x + T / 2, FT, TZ1 - T), 0, +1, 40, "tray")
     for code, z in (("T8", ZC - 63), ("T9", ZC + 63)):        # clear of the 115 x 98 plate
         add(code, "ซี่ใต้ถาด ตามขวาง", (TX0 + T, FU - RH, z - T / 2), (TX1t - T, FT, z + T / 2), 2, -1, 41, "tray")
@@ -208,8 +211,8 @@ def build():
                              ("W4", "ชั้นแสกน", Y_SH[2], -1), ("W5", "หลังคาเสา", Y_SH[3], -1)):
         sh.append(add(code, nm, (W - T, y, -FR), (TX1, y + T, TZB), 1, hid, 70, "tower"))
     TXC = (TW0 + TW1) / 2
-    RPI = (582.0, -12.0)                                               # RPi 4 corner (x, z): 56 wide, 85 deep, USB end at the back
-    sh[0].cuts.append(circ(TW0 + 22, 20, 20))                          # UART wires: control bay -> RPi
+    RPI = (W + 124, -12.0)                                               # RPi 4 corner (x, z): 56 wide, 85 deep, USB end at the back
+    sh[0].cuts.append(circ(TW0 + 22, 20, 26))                          # UART + RPi and iPad power cables: control bay -> RPi bay
     mod(sh[0], RPI[0], RPI[1], RPI[0] + 56, RPI[1] + 85, "RPI4")
     sh[1].cuts.append(rect(TXC - 9, -FR + T, TXC + 9, -FR + T + 14))  # iPad USB-C plug goes down here
     for s_ in sh[1:]:
@@ -217,16 +220,16 @@ def build():
     sh[3].cuts.append(circ(TXC, 40, 10))                               # scanner camera screw
     add("W6", "แผ่นปิดล่างเสา", (TW0, 0, -FR), (TX1, Y_SH[0] + T, -FR + T), 2, -1, 50, "tower")
     e1 = add("E1", "พื้นเสา (แผงคุมไฟ)", (W - T, 0, -FR), (TX1, T, TZB), 1, +1, 65, "tower")
-    mod(e1, 466, 46, 482, 74, "12V")                                   # DC jack -> screw terminal, adapter plugs in from the back
-    mod(e1, 492, 44, 538, 71, "5V")                                    # step-down 12 V -> 5.2 V
-    mod(e1, 548, 50, 582, 67, "MOS1")                                  # solenoid drivers
-    mod(e1, 592, 50, 626, 67, "MOS2")
-    mod(e1, 466, -14, 519, 9, "STM32")
-    mod(e1, 530, -12, 551, 9, "TB6612")                                # TT motor driver
-    mod(e1, 566, -14, 636, 8, "5V 12V GND")                            # power split (terminal strip / lever connectors)
+    mod(e1, W + 8, 78, W + 24, 104, "12V")                                 # DC jack -> screw terminal, at the back panel cord slot
+    mod(e1, W + 34, 44, W + 80, 71, "5V")                                    # step-down 12 V -> 5.2 V
+    mod(e1, W + 90, 50, W + 124, 67, "MOS1")                                  # solenoid drivers
+    mod(e1, W + 134, 50, W + 168, 67, "MOS2")
+    mod(e1, W + 8, -14, W + 61, 9, "STM32")
+    mod(e1, W + 72, -12, W + 93, 9, "TB6612")                                # TT motor driver
+    mod(e1, W + 108, -14, W + 178, 8, "5V 12V GND")                            # power split (terminal strip / lever connectors)
 
     g = 0.1                              # removable panels: snug push fit (kerf is compensated)
-    w7 = add("W7", "ฝาช่อง RPi (ถอดได้)", (TW0 + g, Y_SH[0] + T + g, -FR), (TW1 - g, Y_SH[1] - g, -FR + T),
+    w7 = add("W7", "ฝาหน้าช่อง RPi", (TW0 + g, Y_SH[0] + T + g, -FR), (TW1 - g, Y_SH[1] - g, -FR + T),
              2, +1, 50, "tower", keep_apart=True)
     for i in range(7):
         x = TXC - 45 + 15 * i
@@ -241,6 +244,20 @@ def build():
     add("W10", "คานกั้นหลัง iPad บน", (W - T, 334, zr), (TX1, 352, zr + T), 2, -1, 40, "tower")
     w11 = add("W11", "หน้าช่องแสกน", (W - T, Y_SH[2], -FR), (TX1, TH, -FR + T), 2, +1, 50, "tower")
     w11.cuts.append(rrect(TW0 + 12, Y_SH[2] + T + 10, TW1 - 12, Y_SH[2] + T + 58, 6))
+
+    # back panel over the whole tower back: comes off only after both key locks (cam locks) are turned.
+    # Each cam turns into a slot in W5 / W2, so the panel cannot be pulled off; pushing in, it rests on the frame edges.
+    CAM_D = 19.0                                                       # cam lock body hole: measure the real lock first
+    LOCK_Y = (Y_SH[3] - 16, Y_SH[0] + T + 16)
+    w13 = add("W13", "ฝาหลังเสา (ล็อกกุญแจ)", (W, 0, TZB), (TX1, TH, TZB + T), 2, -1, 50, "tower", keep_apart=True)
+    for ly in LOCK_Y:
+        w13.cuts.append(circ(TXC, ly, CAM_D))
+    w13.cuts.append(rect(W + 6, -1, W + 76, 22))                       # cords out to the power strip, over the floor E1
+    for i in range(5):
+        x = TW1 - 66 + 12 * i
+        w13.cuts.append(stadium(x, Y_SH[0] + T + 12, x, Y_SH[1] - 12, 4))   # vents behind the RPi
+    for s_ in (sh[3], sh[0]):
+        s_.cuts.append(rect(TXC - 12, TZB - 15, TXC + 12, TZB - 6))     # the cam turns into this slot
 
     # ---------------- mechanism mounts + load cell spacers ----------------
     for code, k in (("M1", "S"), ("M2", "L")):
@@ -270,7 +287,8 @@ def build():
         r_ = add(f"S{i + 5}", "ผนังหลังโซลินอยด์", (kx - 11, 19 - T, 36.5), (kx + 11, BT, 36.5 + T), 2, -1, 26, "mech")
         r_.cuts.append(circ(kx, 25.5, 12))                              # plunger + spring
     # wire bundle combs: the bundle is threaded through, no ties
-    for i, x in enumerate((95, 175, 270, 345, 440)):
+    dS, dL = doors["S"], doors["L"]
+    for i, x in enumerate((dS["xa"] + 73, dS["lock"] - 15, dL["xa"] + 45, dL["kick"] - 50, dL["lock"] + 4)):
         pc = add(f"P{i + 1}", "หวีร้อยสาย", (x - T / 2, 6, 54), (x + T / 2, BT, 70), 0, +1, 20, "mech")
         pc.cuts.append(circ(63, RY_, 9))
 
@@ -282,7 +300,7 @@ def build():
 
     dims = dict(W=W, BT=BT, FU=FU, FT=FT, RU=RU, HT=HT, ZB=ZB, TH=TH, TX1=TX1, TZB=TZB, doors=doors,
                 DY0=DY0, DY1=DY1, ZD=ZD, RH=RH, XC=XC, ZC=ZC, Y_SH=Y_SH,
-                TW0=TW0, TW1=TW1, TXC=TXC, RPI=RPI, DX0=DX0, DX1=DX1)
+                TW0=TW0, TW1=TW1, TXC=TXC, RPI=RPI, DX0=DX0, DX1=DX1, LOCK_Y=LOCK_Y)
     return P, dims
 
 
@@ -757,7 +775,7 @@ def parts3d(d):
           B(XC - KIT[0] / 2, FU - KIT[2], ZC - KIT[1] / 2, XC + KIT[0] / 2, FU, ZC + KIT[1] / 2, "printed")],
          "มาเป็นชุดพร้อมแผ่นพลาสติก 2 แผ่น ทากาวแผ่นล่างกับฐาน C10 และแผ่นบนกับใต้พื้นถาด T1 ให้กลางแผ่นตรงกากบาทที่ยิงไว้ "
          "ถาดทั้งใบลอยอยู่บนนี้ตัวเดียว ไม่ต้องใช้น็อต", on="C10, T1")
-    part("hx", "HX711 (ตัวอ่านค่า load cell)", "ใต้ถาด", "board", [B(100, 9, ZC - 19 - T, 135, 30, ZC - 15 - T)],
+    part("hx", "HX711 (ตัวอ่านค่า load cell)", "ใต้ถาด", "board", [B(XC - 129, 9, ZC - 19 - T, XC - 94, 30, ZC - 15 - T)],
          "แปะเทปโฟมไว้หน้าคาน C8 ตรงที่ยิงกรอบไว้ ใกล้ load cell เพื่อให้สายสัญญาณอ่อนสั้นที่สุด "
          "จากตรงนี้มีสาย 4 เส้นไป STM32", on="C8")
     part("stop", "กระดาษรองกันน้ำหนักเกิน (บนแผ่น B1-B4)", "ใต้ถาด", "printed",
@@ -767,20 +785,20 @@ def parts3d(d):
          on="C6, C12", approx=True)
 
     E, zone = T, "ช่องคุมไฟ (ล่างสุดของเสา)"
-    part("jack", "ขั้วเสียบไฟ 12V (DC jack ต่อขั้วสกรู)", zone, "dark", [B(466, E, 46, 482, E + 13, 74)],
-         "ปลั๊กอะแดปเตอร์ 12V เสียบจากหลังเสาซึ่งเปิดโล่ง", on="E1")
-    part("buck", "ตัวแปลงไฟ 12V เป็น 5V (5A)", zone, "board", [B(492, E, 44, 538, E + 14, 71)],
+    part("jack", "ขั้วเสียบไฟ 12V (DC jack ต่อขั้วสกรู)", zone, "dark", [B(W + 8, E, 78, W + 24, E + 13, 104)],
+         "อยู่ตรงร่องสายที่ขอบล่างของฝาหลังเสา ปลั๊กอะแดปเตอร์ 12V เสียบผ่านร่องนี้", on="E1")
+    part("buck", "ตัวแปลงไฟ 12V เป็น 5V (5A)", zone, "board", [B(W + 34, E, 44, W + 80, E + 14, 71)],
          "จ่ายไฟ 5V ให้ servo, มอเตอร์เหลือง (ผ่าน TB6612) และ STM32 แยกจากไฟของ RPi", on="E1")
-    part("mos1", "บอร์ด MOSFET 1 (โซลินอยด์ประตูเล็ก)", zone, "board", [B(548, E, 50, 582, E + 10, 67)],
+    part("mos1", "บอร์ด MOSFET 1 (โซลินอยด์ประตูเล็ก)", zone, "board", [B(W + 90, E, 50, W + 124, E + 10, 67)],
          "รับ 12V จากจุดแยกไฟ STM32 สั่งผ่านขา PA6 ต่อโซลินอยด์ตัวเดียว", on="E1")
-    part("mos2", "บอร์ด MOSFET 2 (โซลินอยด์ประตูใหญ่)", zone, "board", [B(592, E, 50, 626, E + 10, 67)],
+    part("mos2", "บอร์ด MOSFET 2 (โซลินอยด์ประตูใหญ่)", zone, "board", [B(W + 134, E, 50, W + 168, E + 10, 67)],
          "รับ 12V จากจุดแยกไฟ STM32 สั่งผ่านขา PA7", on="E1")
-    part("stm", "STM32 Blue Pill", zone, "bluepill", [B(466, E, -14, 519, E + 10, 9)],
+    part("stm", "STM32 Blue Pill", zone, "bluepill", [B(W + 8, E, -14, W + 61, E + 10, 9)],
          "คุมกลไกทั้งหมด: servo, โซลินอยด์, มอเตอร์, limit switch, HX711 คุยกับ RPi ทาง UART "
-         "ติดเทปโฟมสองหน้าตรงกรอบที่ยิงไว้ ช่องนี้ด้านหน้าเป็น W6 ที่ติดกาวตาย จึงเข้าถึงได้ทางหลังเสา", on="E1")
-    part("tb", "TB6612 (ขับมอเตอร์เหลือง 2 ตัว)", zone, "board", [B(530, E, -12, 551, E + 8, 9)],
+         "ติดเทปโฟมสองหน้าตรงกรอบที่ยิงไว้ ช่องนี้ด้านหน้าเป็น W6 ที่ติดกาวตาย เข้าถึงได้ทางฝาหลังเสาที่ล็อกกุญแจ", on="E1")
+    part("tb", "TB6612 (ขับมอเตอร์เหลือง 2 ตัว)", zone, "board", [B(W + 72, E, -12, W + 93, E + 8, 9)],
          "ไฟมอเตอร์ 5V จากจุดแยกไฟ ขาคุมต่อ STM32", on="E1")
-    part("split", "จุดแยกไฟ 5V / 12V / GND", zone, "dark", [B(566, E, -14, 636, E + 12, 8)],
+    part("split", "จุดแยกไฟ 5V / 12V / GND", zone, "dark", [B(W + 108, E, -14, W + 178, E + 12, 8)],
          "ขั้วต่อสายแบบขันสกรูหรือแบบกดล็อก (ยังไม่มีในตะกร้า) แยกไฟไป servo 2 ตัว, TB6612, STM32 และ MOSFET 2 ตัว "
          "GND ทุกเส้นรวมกันที่นี่ รวมถึง GND ของสาย UART", on="E1")
 
@@ -792,12 +810,12 @@ def parts3d(d):
           B(rx + 16, yb + 3.1, rz + 22, rx + 38, yb + 10.5, rz + 44, "metal"),
           B(rx + 50, yb + 3.1, rz + 7, rx + 55, yb + 11.5, rz + 58, "dark")]
          ,
-         "แปะเทปโฟมบน W2 ตรงกรอบที่ยิงไว้ ตอนเสียบหรือถอดสายให้จับบอร์ดไว้ ช่อง USB หันออกหลังเสา เสียบสายกล้องจากด้านหลังได้ "
-         "ช่อง USB-C (ไฟ) หันเข้ากลางเสา ขา GPIO อยู่ฝั่งผนัง W1 ใช้ต่อ UART อากาศเข้าทางช่องระบายใน W1 กับ W7", on="W2")
+         "แปะเทปโฟมบน W2 ตรงกรอบที่ยิงไว้ ตอนเสียบหรือถอดสายให้จับบอร์ดไว้ ช่อง USB หันไปทางหลังเสา มีที่ว่างราว 30 มม. ให้หัวปลั๊กก่อนถึงฝาหลัง (เปิดฝาหลังแล้วเสียบสายกล้องได้) "
+         "ช่อง USB-C (ไฟ) หันเข้ากลางเสา ขา GPIO อยู่ฝั่งผนัง W1 ใช้ต่อ UART อากาศเข้าทางช่องระบายใน W1, W7 และฝาหลัง W13", on="W2")
     ipx = TXC - IPAD_W / 2
     part("ipad", "iPad (จอ)", "ช่อง iPad", "ipad",
          [B(ipx, Y[1] + T, -FR + T, ipx + IPAD_W, Y[1] + T + IPAD_H, -FR + T + IPAD_T)],
-         "วางตั้งหลังกรอบ W8 ช่องชาร์จอยู่ด้านล่าง สายลอดร่องใน W3 ลงช่อง RPi แล้วออกหลังเสา ด้านหลังมีคาน W9, W10 กันล้ม",
+         "วางตั้งหลังกรอบ W8 ช่องชาร์จอยู่ด้านล่าง สายลอดร่องใน W3 ลงช่อง RPi ลงรูใน W2 แล้วออกทางร่องสายที่ขอบล่างของฝาหลังเสา ด้านหลังมีคาน W9, W10 กันล้ม",
          on="W3, W8")
     part("cam2", "กล้อง cam2 (จุดสแกน: ฉลากพัสดุ และ QR รับของ)", "ช่องแสกน", "cam",
          [B(TXC - 16, Y[3] - 22, 30, TXC + 16, Y[3], 50), B(TXC - 6, Y[3] - 18, 24, TXC + 6, Y[3] - 6, 30, "dark")],
@@ -811,42 +829,54 @@ def parts3d(d):
          [B(TXC - 25, TH, -FR, TXC + 25, TH + 30, -FR + 30), B(TXC - 25, TH - 15, -FR - 4, TXC + 25, TH + 2, -FR, "printed")],
          "หนีบขอบหน้าของหลังคาเสาด้วยตัวหนีบพิมพ์ 3D (ยังไม่ได้ออกแบบ) สาย USB วิ่งบนหลังคาไปลงรูช่องสาย",
          on="W5", approx=True)
+    tzb = d["TZB"]
+    for i, ly in enumerate(d["LOCK_Y"]):
+        cam = B(TXC - 8, ly - 4, tzb - 12, TXC + 8, Y[3] + T + 4, tzb - 9) if i == 0 else \
+              B(TXC - 8, Y[0] - 4, tzb - 12, TXC + 8, ly + 4, tzb - 9)
+        part(f"lock{i + 1}", "กุญแจล็อกตู้ (cam lock) " + ("บน" if i == 0 else "ล่าง"), "หลังเสา", "metal",
+             [B(TXC - 6.5, ly - 6.5, tzb - 8, TXC + 6.5, ly + 6.5, tzb + T), B(TXC - 11, ly - 11, tzb + T, TXC + 11, ly + 11, tzb + T + 2),
+              cam],
+             "ล็อกตู้แบบไขกุญแจ ตัวล็อกเสียบรู 19 มม. ในฝาหลังเสา W13 ไขแล้วลิ้นเหล็กด้านในหมุนเข้าร่องใน "
+             + ("หลังคาเสา W5" if i == 0 else "ชั้น RPi W2") + " ดึงฝาออกไม่ได้ ลิ้นต้องอยู่ลึกจากผิวในของฝา 6-15 มม. "
+             "ซื้อแบบดอกกุญแจเดียวกันสองตัว วัดตัวจริงก่อนตัดไม้", on="W13", approx=True)
     part("strip", "ปลั๊กพ่วง + อะแดปเตอร์ 3 ตัว", "นอกตู้", "dark",
-         [B(560, 0, 260, 640, 35, 360), B(570, 35, 270, 600, 75, 305, "jack"), B(606, 35, 270, 632, 70, 298, "jack"),
-          B(570, 35, 315, 600, 65, 345, "jack")],
+         [B(W + 102, 0, 260, W + 182, 35, 360), B(W + 112, 35, 270, W + 142, 75, 305, "jack"), B(W + 148, 35, 270, W + 174, 70, 298, "jack"),
+          B(W + 112, 35, 315, W + 142, 65, 345, "jack")],
          "วางหลังเสา: อะแดปเตอร์ 12V 3A (กลไก), อะแดปเตอร์ USB-C 5V 3A (RPi), ที่ชาร์จ iPad "
-         "สายทั้งหมดเข้าทางหลังเสาที่เปิดโล่ง RPi ไม่ใช้ไฟร่วมกับมอเตอร์ จะได้ไม่ดับตอนมอเตอร์กินไฟกระชาก", approx=True)
+         "สายทั้ง 3 เส้นเข้าเสาทางร่องที่ขอบล่างของฝาหลังเสา RPi ไม่ใช้ไฟร่วมกับมอเตอร์ จะได้ไม่ดับตอนมอเตอร์กินไฟกระชาก", approx=True)
 
     hole_y, hole_z = 19.0, 44.0
     wire("run", "มัดสายกลไกประตูทั้งสองบาน", "bundle",
          [(d["doors"]["S"]["xa"], RY, RZ), (W - 12, RY, RZ), (W - T / 2, hole_y + 2, hole_z + 4),
-          (TW0 + 14, 14, 30), (500, 14, 14)],
+          (TW0 + 14, 14, 30), (W + 42, 14, 14)],
          "สายมอเตอร์ servo โซลินอยด์ และ limit switch ของทั้งสองประตู มัดเป็นเส้นเดียวใต้ C6 "
          "ร้อยผ่านรูในหวีไม้ P1-P5 ก่อนเสียบปลั๊ก (ไม่ใช้เคเบิลไทร์) แล้วลอดรูวงรีใน C2 เข้าช่องคุมไฟ แยกเข้าแต่ละบอร์ดที่นั่น", 3.0)
-    wire("cellw", "load cell ไป HX711", "cell", [(x0c, yc0 + 6, d["ZC"]), (150, 44, 172), (130, 44, 157), (118, 30, 157)],
+    wire("cellw", "load cell ไป HX711", "cell", [(x0c, yc0 + 6, d["ZC"]), (XC - 79, 44, ZC - 8), (XC - 99, 44, ZC - 23), (XC - 111, 30, ZC - 23)],
          "สายสัญญาณอ่อน 4 เส้นของ load cell ให้สั้นที่สุด ข้ามสันคาน C8 ลงมาที่ HX711 ไม่พันกับสายมอเตอร์", 1.2)
     wire("hxw", "HX711 ไป STM32", "cell",
-         [(118, 12, 154), (118, 18, 110), (118, RY - 1.5, RZ + 1.5), (W - 12, RY - 1.5, RZ + 1.5), (W - T / 2, hole_y - 3, hole_z + 6),
-          (TW0 + 10, 12, 36), (492, 12, 9)],
+         [(XC - 111, 12, ZC - 26), (XC - 111, 18, ZC - 70), (XC - 111, RY - 1.5, RZ + 1.5), (W - 12, RY - 1.5, RZ + 1.5), (W - T / 2, hole_y - 3, hole_z + 6),
+          (TW0 + 10, 12, 36), (W + 34, 12, 9)],
          "4 เส้น (VCC GND DT SCK) วิ่งคู่กับมัดสายประตูเข้าช่องคุมไฟ", 1.2)
     wire("uart", "UART: STM32 กับ RPi", "uart",
-         [(505, E + 10, 0), (TW0 + 22, 32, 20), (TW0 + 22, yb + 6, 20), (rx + 30, yb + 8, 22), (rx + 52, yb + 12, rz + 30)],
+         [(W + 47, E + 10, 0), (TW0 + 22, 32, 20), (TW0 + 22, yb + 6, 20), (rx + 30, yb + 8, 22), (rx + 52, yb + 12, rz + 30)],
          "3 เส้น: TX, RX, GND ลอดรูใน W2 ขึ้นไปขา GPIO ของ RPi (ขา 8, 10, 6)", 1.3)
-    wire("p12in", "ไฟ 12V จากอะแดปเตอร์", "p12", [(585, 40, 288), (474, 14, 120), (474, 12, 74)],
-         "เข้าทางหลังเสาเสียบขั้ว DC jack", 1.6)
+    wire("p12in", "ไฟ 12V จากอะแดปเตอร์", "p12", [(W + 127, 40, 288), (W + 16, 12, 140), (W + 16, 12, 104)],
+         "ลอดร่องสายใต้ฝาหลังเสา เสียบขั้ว DC jack", 1.6)
     wire("p12", "ไฟ 12V ในช่องคุมไฟ", "p12",
-         [(478, 12, 50), (545, 11, 36), (600, 12, 8), (612, 11, 34), (609, 12, 50)],
+         [(W + 20, 12, 50), (W + 87, 11, 36), (W + 142, 12, 8), (W + 154, 11, 34), (W + 151, 12, 50)],
          "12V ไปตัวแปลงไฟ, จุดแยกไฟ และบอร์ด MOSFET", 1.2)
-    wire("p12b", "", "p12", [(600, 12, 8), (566, 11, 34), (565, 12, 50)], "", 1.2, "p12")
-    wire("p12c", "", "p12", [(478, 12, 50), (492, 12, 57)], "", 1.2, "p12")
+    wire("p12b", "", "p12", [(W + 142, 12, 8), (W + 108, 11, 34), (W + 107, 12, 50)], "", 1.2, "p12")
+    wire("p12c", "", "p12", [(W + 20, 12, 50), (W + 34, 12, 57)], "", 1.2, "p12")
     wire("p5", "ไฟ 5V จากตัวแปลง", "p5",
-         [(515, 12, 44), (560, 11, 28), (585, 12, 8), (560, 11, 2), (540, 12, 0), (515, 12, 0)],
+         [(W + 57, 12, 44), (W + 102, 11, 28), (W + 127, 12, 8), (W + 102, 11, 2), (W + 82, 12, 0), (W + 57, 12, 0)],
          "5V ไปจุดแยกไฟ แล้วไป servo, TB6612, STM32", 1.2)
-    wire("prpi", "ไฟ RPi (USB-C)", "pdc", [(585, 40, 288), (565, yb + 13, 110), (565, yb + 13, -1), (rx, yb + 13, -1)],
-         "อะแดปเตอร์ USB-C 5V 3A ของ RPi เอง เข้าทางหลังเสา", 1.6)
+    wire("prpi", "ไฟ RPi (USB-C)", "pdc", [(W + 127, 40, 288), (W + 40, 14, 140), (W + 40, 14, 100), (W + 40, 30, 90),
+         (TW0 + 26, 30, 24), (TW0 + 26, yb + 8, 24), (W + 107, yb + 13, -1), (rx, yb + 13, -1)],
+         "อะแดปเตอร์ USB-C 5V 3A ของ RPi เอง ลอดร่องสายใต้ฝาหลังเสา ขึ้นรูใน W2", 1.6)
     wire("pipad", "สายชาร์จ iPad", "pdc",
-         [(TXC, Y[1] + T, -21), (TXC, Y[1] - 3, -17), (TXC, yb + 32, -10), (TXC, yb + 32, 110), (618, 40, 284)],
-         "ลอดร่องใน W3 ลงช่อง RPi แล้วออกหลังเสาไปที่ชาร์จ", 1.6)
+         [(TXC, Y[1] + T, -21), (TXC, Y[1] - 3, -17), (TXC, yb + 32, -10), (TW0 + 16, yb + 20, 26), (TW0 + 16, 30, 26),
+          (W + 60, 30, 90), (W + 60, 14, 100), (W + 60, 14, 140), (W + 160, 40, 284)],
+         "ลอดร่องใน W3 ลงช่อง RPi ลงรูใน W2 แล้วออกร่องสายใต้ฝาหลังเสาไปที่ชาร์จ", 1.6)
     wire("usb1", "USB: AI CAM ไป RPi", "usb",
          [(TXC, TH + 4, -5), (TXC, TH + 4, 50), (TW1 - 22, TH + 4, 55), (TW1 - 22, yb + 36, 55), (TW1 - 22, yb + 30, 92),
           (rx + 42, yb + 11, 92), (rx + 42, yb + 11, rz + 88)],
@@ -872,9 +902,9 @@ def write_model(P, d):
                            t=round(p.hi[p.n] - p.lo[p.n], 3), outer=ring(p.world.exterior),
                            holes=[ring(h) for h in p.world.interiors]))
     parts, wires = parts3d(d)
-    doors = {("D1" if k == "S" else "D2"): dict(xa=v["xa"], rib=("D3" if k == "S" else "D4"))
+    doors = {("D1" if k == "S" else "D2"): dict(xa=v["xa"], x1=v["x1"], lock=v["lock"], rib=("D3" if k == "S" else "D4"))
              for k, v in d["doors"].items()}
-    data = dict(plates=plates, parts=parts, wires=wires, doors=doors, zd=d["ZD"], t=T,
+    data = dict(plates=plates, parts=parts, wires=wires, doors=doors, zd=d["ZD"], t=T, floor=d["FT"], clear=d["RU"] - d["FT"], cab_w=d["W"],
                 size=[d["TX1"], d["TH"], d["ZB"]])
     with open(f"{args.out}/model-data.js", "w") as f:
         f.write("// written by cutfiles.py, regenerate instead of editing\nwindow.MODEL = "

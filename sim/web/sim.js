@@ -508,7 +508,7 @@ function buildCabinet(THREE, OrbitControls) {
   }
 
   // moving bits: servo arm (prims 3,4 of sv*), solenoid rod + finger (prims 1,3,4 of so*), switch lever (prim 2 of ls*)
-  const ARM_X = { S: 190, L: 436 };
+  const ARM_X = { S: M.doors.D1.lock, L: M.doors.D2.lock };
   const arms = {}, sols = {}, levers = {}, ledMat = parts.led.meshes[0].material;
   for (const k of ['S', 'L']) {
     const arm = new THREE.Group(); arm.position.copy(V(ARM_X[k], 22.9, 0)); scene.add(arm);
@@ -519,7 +519,8 @@ function buildCabinet(THREE, OrbitControls) {
   }
 
   // parcels on the tray (top of tray at y = 68), small box x 6..206, large x 212..452
-  const PARCEL = { S: { x: 106, w: 120, h: 70, d: 150 }, L: { x: 332, w: 170, h: 90, d: 190 } };
+  const boxMid = d => (d.xa - 10 + d.x1) / 2;
+  const PARCEL = { S: { x: boxMid(M.doors.D1), w: 120, h: 70, d: 150 }, L: { x: boxMid(M.doors.D2), w: 170, h: 90, d: 190 } };
   const parcelMat = new THREE.MeshStandardMaterial({ color: '#E9B25A', roughness: 0.85 });
   const tapeMat = new THREE.MeshStandardMaterial({ color: '#C98F3A', roughness: 0.8 });
   const parcelGroups = { S: new THREE.Group(), L: new THREE.Group() };
@@ -531,9 +532,9 @@ function buildCabinet(THREE, OrbitControls) {
     const g = parcelGroups[k]; g.clear();
     const P = PARCEL[k];
     list.forEach((_, i) => {
-      const h = Math.min(P.h, (168 - 4) / Math.max(1, list.length));
+      const h = Math.min(P.h, (M.clear - 12) / Math.max(1, list.length));
       const box = new THREE.Mesh(new THREE.BoxGeometry(P.w - i * 8, h - 2, P.d - i * 10), parcelMat);
-      box.position.copy(V(P.x, 68 + h * i + h / 2, 190));
+      box.position.copy(V(P.x, M.floor + h * i + h / 2, M.size[2] / 2));
       const tape = new THREE.Mesh(new THREE.BoxGeometry(14, h - 1.6, P.d - i * 10 + 0.4), tapeMat);
       tape.position.copy(box.position);
       g.add(box, tape);
@@ -555,9 +556,9 @@ function buildCabinet(THREE, OrbitControls) {
   applyOpacity();
 
   const VIEWS = {
-    front: { pos: [327, 290, 980], at: [327, 220, -183] },
-    over: { pos: [880, 620, 720], at: [300, 170, -183] },
-    mech: { pos: [560, 150, 300], at: [390, 25, 0] },
+    front: { pos: [M.size[0] / 2, 300, 1150], at: [M.size[0] / 2, 230, -M.size[2] / 2] },
+    over: { pos: [M.size[0] + 260, 680, 820], at: [M.size[0] / 2 - 40, 180, -M.size[2] / 2] },
+    mech: { pos: [M.doors.D2.lock + 120, 150, 300], at: [M.doors.D2.lock - 40, 25, 0] },
   };
   const setView = name => {
     const v = VIEWS[name];

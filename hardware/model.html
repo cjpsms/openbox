@@ -377,11 +377,11 @@ function start() {
 
   // ---------- views ----------
   const VIEWS = {
-    over:  { pos: [1020, 700, 1060], tgt: [330, 190, -150] },
-    front: { pos: [330, 260, 1650], tgt: [330, 230, -120] },
-    ledge: { pos: [250, -430, 720], tgt: [250, 20, -40] },
-    under: { pos: [330, -1350, -110], tgt: [330, 30, -170] },
-    tower: { pos: [1160, 700, -880], tgt: [560, 150, -20] },
+    over:  { pos: [M.size[0] + 290, 760, 1160], tgt: [M.size[0] / 2, 200, -M.size[2] / 2 + 30] },
+    front: { pos: [M.size[0] / 2, 260, 1850], tgt: [M.size[0] / 2, 230, -M.size[2] / 2 + 60] },
+    ledge: { pos: [M.cab_w / 2 - 20, -430, 720], tgt: [M.cab_w / 2 - 20, 20, -40] },
+    under: { pos: [M.cab_w / 2, -1450, -M.size[2] / 2 + 70], tgt: [M.cab_w / 2, 30, -M.size[2] / 2] },
+    tower: { pos: [M.size[0] + 420, 700, -1000], tgt: [M.cab_w + 100, 150, -40] },
   };
   const viewBtns = [...document.querySelectorAll('#views button')];
   function setView(name) {
