@@ -17,9 +17,11 @@ which owns the DB, Claude vision calls, and SlipOK verification. Flow:
        waits for a rider to drop the item (openbox-api pushes a Telegram
        message itself once that happens — see telegram_push.py in the
        api — this bot doesn't need to poll for it).
-    3. /pickup once the api shows a STORED reservation: opens the box
-       (api checks cam1 presence first) — completion is pushed by the
-       api the same way.
+    3. /pickup once the api shows a STORED reservation: shows the storage
+       fee status. "รับของ" sends a QR that stays valid until the item is
+       really taken out and turns the scan point to pickup mode; the
+       customer shows it to the scan point and the box opens. An owed fee
+       has to be paid first ("ต่อเวลาฝาก" -> next photo is that slip).
 
 No token is hardcoded. It is read from ../.env (see ../.env.example for
 the expected keys) - shared with the other openbox sub-projects.
@@ -27,6 +29,7 @@ the expected keys) - shared with the other openbox sub-projects.
 
 import asyncio
 import logging
+from datetime import datetime, timedelta
 import os
 import sys
 import tempfile
@@ -73,8 +76,9 @@ PROCESSING_FRAME_INTERVAL_SECONDS = 0.4
 DOTS_CYCLE = ["", ".", "..", "..."]
 
 BOX_LABELS = {
-    "large": "กล่องขนาด 20x30x30cm",
-    "small": "กล่องขนาด 15x20x20cm",
+    # inside sizes measured from hardware/cutfiles.py (2026-12-02): width x height x depth
+    "large": "กล่องใหญ่ (ของไม่เกิน 24x18x36 ซม.)",
+    "small": "กล่องเล็ก (ของไม่เกิน 20x18x36 ซม.)",
 }
 
 # In-memory, transient — same pattern as the old demo's pending_registrations.
@@ -82,6 +86,18 @@ BOX_LABELS = {
 pending_registrations: dict[int, dict] = {}
 # user_id -> extracted order dict, awaiting confirm + box-size pick
 pending_orders: dict[int, dict] = {}
+# user id -> reservation id whose storage-extension slip the next photo is
+pending_extend: dict[int, int] = {}
+
+THAI_MONTHS = "ม.ค. ก.พ. มี.ค. เม.ย. พ.ค. มิ.ย. ก.ค. ส.ค. ก.ย. ต.ค. พ.ย. ธ.ค.".split()
+
+
+def th_time(iso: str | None) -> str:
+    """ISO time from the api -> '3 ธ.ค. 14:05' in Thai time."""
+    if not iso:
+        return "-"
+    t = datetime.fromisoformat(iso) + timedelta(hours=7)
+    return f"{t.day} {THAI_MONTHS[t.month - 1]} {t:%H:%M}"
 
 
 async def edit_text_safe(editable, text: str) -> None:
@@ -119,18 +135,43 @@ async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         )
 
 
+def _fee_text(fees: dict) -> str:
+    per_day = f"{fees['fee_per_day_thb']:.0f}"
+    if fees["owed_thb"] > 0:
+        return (f"ค้างค่าฝาก {fees['owed_thb']:.0f} บาท (วันละ {per_day} บาท) ต้องจ่ายก่อนถึงจะเปิดกล่องได้\n"
+                f"ถ้าไม่จ่ายภายใน {th_time(fees['abandon_at'])} กล่องจะถูกปลดล็อกและไม่รับประกันของ")
+    return f"ฝากได้ถึง {th_time(fees['paid_until'])} หลังจากนั้นวันละ {per_day} บาท"
+
+
 async def handle_pickup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.message is None or update.effective_user is None:
         return
-    reservation = await api_client.get_stored_reservation(update.effective_user.id)
-    if reservation is None:
-        await update.message.reply_text("ยังไม่พบพัสดุที่พร้อมให้รับตอนนี้")
+    user_id = update.effective_user.id
+    rows = await api_client.list_reservations(user_id)
+    opened = [r for r in rows if r["status"] == "OPEN_FOR_PICKUP"]
+    if opened:
+        await update.message.reply_text("กล่องเปิดอยู่แล้ว หยิบของแล้วปิดประตูให้สนิท")
         return
-    keyboard = [[InlineKeyboardButton("📥 รับของ", callback_data=f"pickup_{reservation['id']}")]]
-    await update.message.reply_text(
-        "พบพัสดุพร้อมรับ 1 ชิ้น กดปุ่มด้านล่างเมื่อยืนอยู่หน้าตู้แล้ว",
-        reply_markup=InlineKeyboardMarkup(keyboard),
-    )
+    stored = [r for r in rows if r["status"] == "STORED"]
+    if not stored:
+        if any(r["status"] == "ABANDONED" for r in rows):
+            await update.message.reply_text(
+                "ไม่ได้จ่ายค่าฝากตามกำหนด กล่องถูกปลดล็อกแล้ว ตู้ไม่รับประกันของชิ้นนั้น ติดต่อแอดมินถ้ามีปัญหา")
+        else:
+            await update.message.reply_text("ยังไม่พบพัสดุที่พร้อมให้รับตอนนี้")
+        return
+    for r in stored:
+        fees = await api_client.get_fees(r["id"])
+        if fees["owed_thb"] > 0:
+            buttons = [InlineKeyboardButton(f"จ่ายค่าฝาก {fees['owed_thb']:.0f} บาท", callback_data=f"extend_{r['id']}")]
+        else:
+            buttons = [InlineKeyboardButton("📥 รับของ", callback_data=f"pickup_{r['id']}"),
+                       InlineKeyboardButton("ต่อเวลาฝาก", callback_data=f"extend_{r['id']}")]
+        title = r.get("order_platform") or "พัสดุ"
+        await update.message.reply_text(
+            f"{title} {r.get('order_id') or ''}\n{_fee_text(fees)}",
+            reply_markup=InlineKeyboardMarkup([buttons]),
+        )
 
 
 async def handle_pickup_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -138,13 +179,66 @@ async def handle_pickup_button(update: Update, context: ContextTypes.DEFAULT_TYP
     if query is None or update.effective_user is None:
         return
     await query.answer()
+    user_id = update.effective_user.id
     reservation_id = int(query.data.split("_", 1)[1])
     try:
-        await api_client.request_pickup(reservation_id, update.effective_user.id)
+        got = await api_client.request_pickup_code(reservation_id, user_id)
+        png = await api_client.get_pickup_qr_png(reservation_id, user_id)
     except api_client.ApiError as e:
-        await edit_text_safe(query, f"⚠️ เปิดตู้ไม่สำเร็จ: {e.detail}")
+        await edit_text_safe(query, f"⚠️ ขอ QR ไม่สำเร็จ: {e.detail}")
         return
-    await edit_text_safe(query, "🔓 กำลังเปิดตู้... หยิบของแล้วปิดประตูให้สนิท")
+    if got["scanner"] == "busy":
+        await edit_text_safe(query, "จุดสแกนกำลังรับพัสดุจากไรเดอร์อยู่ รอสักครู่แล้วกดรับของใหม่")
+        return
+    minutes = round(got["window_seconds"] / 60)
+    await edit_text_safe(query, "ส่ง QR ให้แล้ว ด้านล่างนี้")
+    await context.bot.send_photo(
+        chat_id=update.effective_chat.id,
+        photo=png,
+        caption=(f"เอา QR นี้ไปส่องที่จุดสแกนหน้าตู้ภายใน {minutes} นาที กล่องจะเปิดเอง\n"
+                 "QR ใช้ได้จนกว่าจะหยิบของออก ถ้าเลยเวลาแล้วกด /pickup ใหม่"),
+    )
+
+
+async def handle_extend_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if query is None or update.effective_user is None:
+        return
+    await query.answer()
+    reservation_id = int(query.data.split("_", 1)[1])
+    try:
+        fees = await api_client.get_fees(reservation_id)
+    except api_client.ApiError as e:
+        await edit_text_safe(query, f"⚠️ {e.detail}")
+        return
+    pending_extend[update.effective_user.id] = reservation_id
+    per_day = fees["fee_per_day_thb"]
+    need = max(fees["owed_thb"], per_day)
+    await edit_text_safe(
+        query,
+        f"ค่าฝากวันละ {per_day:.0f} บาท โอนเท่าไหร่ก็ได้ตั้งแต่ {need:.0f} บาทขึ้นไป "
+        f"(เช่น {4 * per_day:.0f} บาท = 4 วัน) แล้วส่งรูปสลิปมาที่นี่\n"
+        "ถ้าค้างอยู่ ระบบจะหักวันที่ค้างก่อน",
+    )
+
+
+async def handle_extend_slip(update: Update, context: ContextTypes.DEFAULT_TYPE, reservation_id: int) -> None:
+    status = await update.message.reply_text("⏳ กำลังตรวจสอบสลิป...")
+    tg_file = await update.message.photo[-1].get_file()
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        image_path = str(Path(tmp_dir) / "slip.jpg")
+        await tg_file.download_to_drive(image_path)
+        try:
+            got = await api_client.extend_storage(reservation_id, image_path, update.effective_user.id)
+        except api_client.ApiError as e:
+            await edit_text_safe(status, f"⚠️ ตรวจสอบสลิปไม่สำเร็จ: {e.detail}\n"
+                                         "กด /pickup แล้วกดต่อเวลาฝากอีกครั้ง ก่อนส่งสลิปใหม่")
+            return
+    await edit_text_safe(
+        status,
+        f"จ่ายแล้ว ✅ ได้เพิ่ม {got['days_added']} วัน ฝากได้ถึง {th_time(got['paid_until'])}\n"
+        "พร้อมรับเมื่อไหร่ กด /pickup",
+    )
 
 
 # ---------------------------------------------------------- registration
@@ -326,7 +420,7 @@ async def handle_slip_photo(update: Update, context: ContextTypes.DEFAULT_TYPE, 
         image_path = str(Path(tmp_dir) / "slip.jpg")
         await tg_file.download_to_drive(image_path)
         try:
-            updated = await api_client.pay_reservation(reservation["id"], image_path)
+            updated = await api_client.pay_reservation(reservation["id"], image_path, update.effective_user.id)
         except api_client.ApiError as e:
             await edit_text_safe(status, f"⚠️ ตรวจสอบสลิปไม่สำเร็จ: {e.detail}\nกรุณาลองส่งสลิปใหม่อีกครั้ง")
             return
@@ -349,6 +443,11 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     customer = await api_client.get_customer(user_id)
     if customer is None:
         await handle_id_card_photo(update, context)
+        return
+
+    extend_id = pending_extend.pop(user_id, None)
+    if extend_id is not None:
+        await handle_extend_slip(update, context, extend_id)
         return
 
     pending_reservation = await api_client.get_pending_reservation(user_id)
@@ -391,6 +490,7 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(handle_order_retry, pattern="^orderretry$"))
     application.add_handler(CallbackQueryHandler(handle_box_size_choice, pattern="^boxsize_"))
     application.add_handler(CallbackQueryHandler(handle_pickup_button, pattern="^pickup_"))
+    application.add_handler(CallbackQueryHandler(handle_extend_button, pattern="^extend_"))
     application.add_handler(
         MessageHandler(filters.ALL & ~filters.PHOTO & ~filters.COMMAND, handle_other_messages)
     )

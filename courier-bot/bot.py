@@ -130,7 +130,9 @@ async def _ask_for_phone(update: Update) -> None:
         one_time_keyboard=True,
         resize_keyboard=True,
     )
-    await update.message.reply_text("กรุณากดปุ่มด้านล่างเพื่อแชร์เบอร์โทรศัพท์ของคุณ", reply_markup=keyboard)
+    # effective_chat, not update.message: this is also called from the name-confirm button,
+    # where update.message is None (that crashed the bot before 2026-12-02)
+    await update.effective_chat.send_message("กรุณากดปุ่มด้านล่างเพื่อแชร์เบอร์โทรศัพท์ของคุณ", reply_markup=keyboard)
 
 
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -329,7 +331,7 @@ async def handle_drop_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE
     await query.answer()
     session_id = int(query.data.split("_", 1)[1])
     try:
-        result = await api_client.confirm_drop(session_id)
+        result = await api_client.confirm_drop(session_id, update.effective_user.id)
     except api_client.ApiError as e:
         await edit_text_safe(query, f"⚠️ ยืนยันไม่สำเร็จ: {e.detail}")
         return
@@ -343,8 +345,8 @@ async def handle_drop_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await query.answer()
     _, session_id, reservation_id = query.data.split("_")
     try:
-        await api_client.pick_candidate(int(session_id), int(reservation_id))
-        result = await api_client.confirm_drop(int(session_id))
+        await api_client.pick_candidate(int(session_id), int(reservation_id), update.effective_user.id)
+        result = await api_client.confirm_drop(int(session_id), update.effective_user.id)
     except api_client.ApiError as e:
         await edit_text_safe(query, f"⚠️ ไม่สำเร็จ: {e.detail}")
         return

@@ -3,16 +3,18 @@ Camera control — runs standalone, in-process (no separate kiosk service;
 per cj: "ไม่มี server แยก... รันใน rpi เดี่ยวๆเลย" — one app owns the
 API, the DB, and the cameras).
 
-cam1 (overhead, CCTV-style): continuous background thread doing simple
-frame-diff motion detection. Feeds is_present() (used to gate the pickup
-flow so a box can't be opened remotely with nobody in front of it) and
-logs presence events.
+cam1 (overhead, CCTV-style): frame-diff motion detection, is_present().
+Not started or used since 2026-12-02: the pickup QR shown at the scan point
+proves someone is at the cabinet, so the presence gate was dropped.
 
-cam2 (inside the scanner unit): idle until armed for a drop session.
+cam2 (inside the scan point, a plain USB camera with a light): idle until a bot turns on one
+of its two modes (see scanner.py). Drop mode, armed for a drop session:
 When armed, watches for a frame that differs sharply from the empty
 baseline and then holds still for a few frames in a row (a label pressed
 flat against the glass), lights the LED, grabs the sharpest of those
-frames, and returns it for vision extraction.
+frames, and returns it for vision extraction. The light is a plain USB light that
+is always on (SCANNER_LED_PIN = -1); a GPIO pin can drive a switched light instead. Pickup mode: reads the customer's pickup QR straight
+from the frames with OpenCV (no AI).
 
 Dev note: cj's laptop has one physical webcam (HP True Vision,
 /dev/video0 exposed as index 0). CAM2_INDEX defaults to -1 (disabled) in
@@ -161,6 +163,8 @@ def _gpio_setup() -> None:
 
 
 def led_on() -> None:
+    if config.SCANNER_LED_PIN < 0:
+        return                      # plain USB light, always on
     if _HAS_GPIO:
         _gpio_setup()
         GPIO.output(config.SCANNER_LED_PIN, GPIO.HIGH)
@@ -169,6 +173,8 @@ def led_on() -> None:
 
 
 def led_off() -> None:
+    if config.SCANNER_LED_PIN < 0:
+        return
     if _HAS_GPIO:
         GPIO.output(config.SCANNER_LED_PIN, GPIO.LOW)
     else:
@@ -176,6 +182,8 @@ def led_off() -> None:
 
 
 def led_blink_twice() -> None:
+    if config.SCANNER_LED_PIN < 0:
+        return
     for _ in range(2):
         led_on()
         time.sleep(0.15)
@@ -193,12 +201,14 @@ def _capture_label_blocking(save_path: Path, timeout_seconds: int) -> Path:
             "or plug in a second camera; on the RPi it's a separate camera)"
         )
 
-    baseline = cam2.read_frame()
-    if baseline is None:
-        raise RuntimeError("could not read a frame from cam2")
-
+    # light first, then the baseline: a baseline taken in the dark would make the first lit
+    # frame look like a label (bug found 2026-09-15)
     led_on()
     try:
+        time.sleep(0.3)
+        baseline = cam2.read_frame()
+        if baseline is None:
+            raise RuntimeError("could not read a frame from cam2")
         stable_count = 0
         best_frame = None
         prev_frame = baseline
@@ -225,7 +235,7 @@ def _capture_label_blocking(save_path: Path, timeout_seconds: int) -> Path:
             else:
                 stable_count = 0
 
-        if best_frame is None:
+        if best_frame is None or stable_count < config.CAM2_STABLE_FRAMES:
             raise ScannerTimeout("no parcel label detected within timeout")
 
         led_blink_twice()
@@ -245,3 +255,58 @@ async def capture_label_photo(save_path: Path, timeout_seconds: int = 60) -> Pat
     """
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, _capture_label_blocking, save_path, timeout_seconds)
+
+
+# ------------------------------------------------------------- cam2: pickup QR (no AI)
+
+_qr_detector = cv2.QRCodeDetector()
+
+
+def decode_qr(image) -> str | None:
+    """Text of the QR code in a BGR image, or None."""
+    if image is None:
+        return None
+    try:
+        text, _points, _ = _qr_detector.detectAndDecode(image)
+    except cv2.error:
+        return None
+    return text or None
+
+
+def make_qr_png(text: str, scale: int = 10) -> bytes:
+    """PNG of a QR code for text (the pickup code the customer bot sends)."""
+    m = cv2.QRCodeEncoder.create().encode(text)
+    img = cv2.resize(m, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+    img = cv2.copyMakeBorder(img, 4 * scale, 4 * scale, 4 * scale, 4 * scale, cv2.BORDER_CONSTANT, value=255)
+    ok, png = cv2.imencode(".png", img)
+    if not ok:
+        raise RuntimeError("could not encode QR png")
+    return png.tobytes()
+
+
+def _wait_for_qr_blocking(timeout_seconds: float, accept) -> str:
+    if not cam2.enabled:
+        raise RuntimeError("cam2 (scanner) is not configured — set CAM2_INDEX in .env")
+    led_on()
+    try:
+        deadline = time.time() + timeout_seconds
+        refused: dict[str, float] = {}           # a refused code is checked again only after 3 s
+        while time.time() < deadline:
+            time.sleep(0.15)
+            text = decode_qr(cam2.read_frame())
+            if not text or time.time() - refused.get(text, 0) < 3:
+                continue
+            if accept(text):
+                led_blink_twice()
+                return text
+            refused[text] = time.time()
+        raise ScannerTimeout("no valid pickup QR within timeout")
+    finally:
+        led_off()
+
+
+async def wait_for_qr(timeout_seconds: float, accept) -> str:
+    """Pickup mode: read cam2 until a QR whose text accept(text) approves shows up.
+    Raises ScannerTimeout when the time runs out."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, _wait_for_qr_blocking, timeout_seconds, accept)

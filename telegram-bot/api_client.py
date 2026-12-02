@@ -95,10 +95,11 @@ async def get_stored_reservation(tg_user_id: int) -> dict | None:
     return rows[0] if rows else None
 
 
-async def pay_reservation(reservation_id: int, image_path: str) -> dict:
+async def pay_reservation(reservation_id: int, image_path: str, tg_user_id: int) -> dict:
     with open(image_path, "rb") as f:
         resp = await _client.post(
-            f"/reservations/{reservation_id}/pay", files={"file": ("slip.jpg", f, "image/jpeg")}
+            f"/reservations/{reservation_id}/pay", files={"file": ("slip.jpg", f, "image/jpeg")},
+            data={"tg_user_id": tg_user_id},
         )
     _raise_for_status(resp)
     return resp.json()
@@ -106,5 +107,43 @@ async def pay_reservation(reservation_id: int, image_path: str) -> dict:
 
 async def request_pickup(reservation_id: int, tg_user_id: int) -> dict:
     resp = await _client.post(f"/reservations/{reservation_id}/pickup-request", data={"tg_user_id": tg_user_id})
+    _raise_for_status(resp)
+    return resp.json()
+
+
+async def list_reservations(tg_user_id: int, status: str | None = None) -> list[dict]:
+    params = {"tg_user_id": tg_user_id}
+    if status:
+        params["status"] = status
+    resp = await _client.get("/reservations", params=params)
+    _raise_for_status(resp)
+    return resp.json()
+
+
+async def get_fees(reservation_id: int) -> dict:
+    resp = await _client.get(f"/reservations/{reservation_id}/fees")
+    _raise_for_status(resp)
+    return resp.json()
+
+
+async def request_pickup_code(reservation_id: int, tg_user_id: int) -> dict:
+    """Hands out the pickup QR and turns the scan point to pickup mode."""
+    resp = await _client.post(f"/reservations/{reservation_id}/pickup-code", data={"tg_user_id": tg_user_id})
+    _raise_for_status(resp)
+    return resp.json()
+
+
+async def get_pickup_qr_png(reservation_id: int, tg_user_id: int) -> bytes:
+    resp = await _client.get(f"/reservations/{reservation_id}/pickup-qr.png", params={"tg_user_id": tg_user_id})
+    _raise_for_status(resp)
+    return resp.content
+
+
+async def extend_storage(reservation_id: int, image_path: str, tg_user_id: int) -> dict:
+    with open(image_path, "rb") as f:
+        resp = await _client.post(
+            f"/reservations/{reservation_id}/extend", files={"file": ("slip.jpg", f, "image/jpeg")},
+            data={"tg_user_id": tg_user_id},
+        )
     _raise_for_status(resp)
     return resp.json()

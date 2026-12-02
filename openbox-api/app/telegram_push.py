@@ -10,12 +10,17 @@ extra mapping table is needed.
 
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
 logger = logging.getLogger("openbox.telegram_push")
 
 TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
+
+# pushes are called from async routes and the fee loop; a slow Telegram must not stall the api,
+# so they go out from one worker thread (one thread keeps them in order)
+_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tg-push")
 
 
 def _send(token: str | None, tg_user_id: int, text: str) -> None:
@@ -35,8 +40,8 @@ def _send(token: str | None, tg_user_id: int, text: str) -> None:
 
 
 def push_to_customer(tg_user_id: int, text: str) -> None:
-    _send(os.environ.get("TELEGRAM_BOT_TOKEN"), tg_user_id, text)
+    _worker.submit(_send, os.environ.get("TELEGRAM_BOT_TOKEN"), tg_user_id, text)
 
 
 def push_to_rider(tg_user_id: int, text: str) -> None:
-    _send(os.environ.get("COURIER_BOT_TOKEN"), tg_user_id, text)
+    _worker.submit(_send, os.environ.get("COURIER_BOT_TOKEN"), tg_user_id, text)

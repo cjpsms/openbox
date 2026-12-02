@@ -124,10 +124,12 @@ async def extract_json(image_path: str, prompt_template: str) -> dict:
     Raises RuntimeError on backend failure, timeout, or an unparseable
     reply — callers should catch this and ask the user to retry.
     """
-    prompt = prompt_template.format(image_path=image_path)
     if config.VISION_BACKEND == "api":
-        return await _extract_via_api(image_path, prompt)
-    return await _extract_via_cli(image_path, prompt)
+        # the api gets the image attached, it has no access to a file path on this machine
+        template = prompt_template.replace("Look at the image at this exact path: {image_path}",
+                                           "Look at the attached image.")
+        return await _extract_via_api(image_path, template.format(image_path=""))
+    return await _extract_via_cli(image_path, prompt_template.format(image_path=image_path))
 
 
 # --------------------------------------------------------------- cli backend
@@ -191,26 +193,30 @@ async def _extract_via_api(image_path: str, prompt: str) -> dict:
     image_b64 = base64.standard_b64encode(Path(image_path).read_bytes()).decode()
 
     client = anthropic.AsyncAnthropic(api_key=config.ANTHROPIC_API_KEY)
-    response = await client.messages.create(
-        model=config.VISION_MODEL,
-        max_tokens=1024,
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": image_b64,
+    try:
+        response = await client.messages.create(
+            model=config.VISION_MODEL,
+            max_tokens=1024,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": media_type,
+                                "data": image_b64,
+                            },
                         },
-                    },
-                    {"type": "text", "text": prompt},
-                ],
-            }
-        ],
-    )
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ],
+        )
+    except anthropic.APIError as e:
+        # same shape as the cli backend's failures, so the routers answer 502 instead of crashing
+        raise RuntimeError(f"Anthropic API call failed: {e}") from e
     text = "".join(block.text for block in response.content if block.type == "text")
     return _parse_result_text(text)
 

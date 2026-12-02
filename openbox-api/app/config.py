@@ -81,7 +81,7 @@ VISION_MODEL = os.environ.get("VISION_MODEL", "claude-opus-5")
 CAM1_INDEX = _env_int("CAM1_INDEX", 0)
 CAM2_INDEX = _env_int("CAM2_INDEX", -1)
 CAM1_MOTION_ENABLED = os.environ.get("CAM1_MOTION_ENABLED", "1") == "1"
-SCANNER_LED_PIN = _env_int("SCANNER_LED_PIN", 18)  # BCM numbering, RPi only
+SCANNER_LED_PIN = _env_int("SCANNER_LED_PIN", -1)  # -1 = plain USB light, always on; else BCM pin of a switched light
 
 # Motion / scanner tuning (see camera.py for how these are used)
 CAM1_MOTION_THRESHOLD = _env_float("CAM1_MOTION_THRESHOLD", 25.0)  # mean abs pixel diff
@@ -99,6 +99,28 @@ BOX_RENT_THB = {
     "small": _env_float("BOX_RENT_SMALL_THB", 20.0),
     "large": _env_float("BOX_RENT_LARGE_THB", 35.0),
 }
+
+# Door sessions (drop, pickup, admin force-open). The motor shuts the door itself if it is still
+# open after DOOR_OPEN_MAX_SECONDS (cj: 10 minutes max).
+DOOR_OPEN_MAX_SECONDS = _env_float("DOOR_OPEN_MAX_SECONDS", 600)
+DOOR_CLOSE_TIMEOUT_SECONDS = _env_float("DOOR_CLOSE_TIMEOUT_SECONDS", 30)
+WEIGHT_WAIT_SECONDS = _env_float("WEIGHT_WAIT_SECONDS", 8)      # after the door latches
+WEIGHT_MIN_G = _env_float("WEIGHT_MIN_G", 20)                     # smaller changes count as "nothing"
+
+# Pickup: the customer gets a QR that works until the item is really taken; pressing
+# "รับของ" also turns the scan point to pickup mode for this long.
+PICKUP_SCAN_WINDOW_SECONDS = _env_float("PICKUP_SCAN_WINDOW_SECONDS", 600)
+
+# Storage fee (cj): first 24 h free, then 5 baht a day paid in advance (20 baht = 4 days).
+# Nothing paid for 2 days after the paid time runs out -> the box is released: unlocked,
+# no longer guaranteed, and FREE again once the weight shows the item is gone.
+FREE_STORAGE_HOURS = _env_float("FREE_STORAGE_HOURS", 24)
+STORAGE_FEE_THB_PER_DAY = _env_float("STORAGE_FEE_THB_PER_DAY", 5)
+ABANDON_AFTER_UNPAID_DAYS = _env_float("ABANDON_AFTER_UNPAID_DAYS", 2)
+FEE_CHECK_SECONDS = _env_float("FEE_CHECK_SECONDS", 60)
+
+# Admin-only endpoints (force-open a box). Empty = those endpoints are switched off.
+ADMIN_API_KEY = os.environ.get("ADMIN_API_KEY", "")
 
 RIDER_ALLOWED_COMPANIES = [
     c.strip()

@@ -1,6 +1,10 @@
 """
-Rider drop-off flow: arm the scanner, capture the parcel label, match it
-against a WAITING_DROP reservation, assign a box, open it.
+Rider drop-off flow: arm the scanner (drop mode), capture the parcel label, match it
+against a WAITING_DROP reservation, assign a box, open it, and let the weight decide.
+
+Door rules (cj, 2026-12-02): the door is always locked once shut, even if nothing went in.
+The weight change decides: item put in -> STORED; nothing -> the box is free again and the
+rider is told to /drop again. A door left open is shut by the motor after DOOR_OPEN_MAX_SECONDS.
 
 cam2 (scanner) is disabled on cj's dev laptop by default (only one
 physical webcam — see camera.py) so _run_drop_session below will end in
@@ -13,10 +17,11 @@ inserted label_photo/candidates for now.
 import asyncio
 import json
 import uuid
+from datetime import timedelta
 
 from fastapi import APIRouter, Form, HTTPException
 
-from .. import camera, config, db, matching, serial_link, telegram_push, vision
+from .. import camera, clock, config, db, doors, matching, scanner, telegram_push, vision
 
 router = APIRouter(prefix="/drop-sessions", tags=["drop"])
 
@@ -32,14 +37,17 @@ def _row_or_404(session_id: int):
 async def start_drop_session(tg_user_id: int = Form(...)):
     rider = db.db().execute("SELECT * FROM riders WHERE tg_user_id = ?", (tg_user_id,)).fetchone()
     if rider is None:
-        raise HTTPException(403, "rider not registered")
+        raise HTTPException(403, "ยังไม่ได้สมัครไรเดอร์ พิมพ์ /start เพื่อสมัคร")
     if rider["status"] != "APPROVED":
-        raise HTTPException(403, f"rider status is {rider['status']}, not APPROVED")
+        raise HTTPException(403, "บัญชีไรเดอร์ยังไม่ได้รับอนุมัติจากแอดมิน")
+
+    try:
+        scanner.begin_drop(config.DROP_SESSION_TTL_SECONDS + 5)
+    except scanner.Busy:
+        raise HTTPException(409, "จุดสแกนกำลังใช้รับของให้ลูกค้าอยู่ รอสักครู่แล้ว /drop ใหม่")
 
     now = db.now_iso()
-    from datetime import datetime, timedelta, timezone
-
-    expires_at = (datetime.now(timezone.utc) + timedelta(seconds=config.DROP_SESSION_TTL_SECONDS)).isoformat()
+    expires_at = (clock.now() + timedelta(seconds=config.DROP_SESSION_TTL_SECONDS)).isoformat()
 
     with db.LOCK:
         cur = db.db().execute(
@@ -65,6 +73,8 @@ async def _run_drop_session(session_id: int) -> None:
     except RuntimeError as e:
         _set_session(session_id, "ERROR", note=str(e))
         return
+    finally:
+        scanner.end_drop()
 
     with db.LOCK:
         db.db().execute(
@@ -129,35 +139,43 @@ async def get_drop_session(session_id: int):
     return dict(_row_or_404(session_id))
 
 
+def _rider_check(session, tg_user_id: int) -> None:
+    rider = db.db().execute("SELECT id FROM riders WHERE tg_user_id = ?", (tg_user_id,)).fetchone()
+    if rider is None or rider["id"] != session["rider_id"]:
+        raise HTTPException(403, "รอบฝากของนี้เป็นของไรเดอร์คนอื่น")
+
+
 @router.post("/{session_id}/pick")
-async def pick_candidate(session_id: int, reservation_id: int = Form(...)):
+async def pick_candidate(session_id: int, reservation_id: int = Form(...), tg_user_id: int = Form(...)):
     session = _row_or_404(session_id)
+    _rider_check(session, tg_user_id)
     if session["status"] != "MULTI_MATCH":
-        raise HTTPException(409, f"session status is {session['status']}, not MULTI_MATCH")
+        raise HTTPException(409, "รอบฝากของนี้เลือกออเดอร์ไปแล้ว")
     candidate_ids = json.loads(session["note"] or "[]")
     if reservation_id not in candidate_ids:
-        raise HTTPException(400, "reservation_id is not among this session's candidates")
+        raise HTTPException(400, "ออเดอร์นี้ไม่อยู่ในตัวเลือก")
     _set_session(session_id, "MATCHED", reservation_id=reservation_id)
     return dict(_row_or_404(session_id))
 
 
 @router.post("/{session_id}/confirm")
-async def confirm_drop(session_id: int):
+async def confirm_drop(session_id: int, tg_user_id: int = Form(...)):
     session = _row_or_404(session_id)
+    _rider_check(session, tg_user_id)
     if session["status"] != "MATCHED":
-        raise HTTPException(409, f"session status is {session['status']}, not MATCHED")
+        raise HTTPException(409, "รอบฝากของนี้ยืนยันไปแล้วหรือหมดอายุแล้ว พิมพ์ /drop ใหม่")
 
     reservation = db.db().execute(
         "SELECT * FROM reservations WHERE id = ?", (session["reservation_id"],)
     ).fetchone()
     if reservation is None or reservation["status"] != "WAITING_DROP":
-        raise HTTPException(409, "matched reservation is no longer WAITING_DROP")
+        raise HTTPException(409, "ออเดอร์นี้มีของในตู้แล้วหรือถูกยกเลิก")
 
     box = db.db().execute(
         "SELECT * FROM boxes WHERE status='FREE' AND size=? LIMIT 1", (reservation["box_size"],)
     ).fetchone()
     if box is None:
-        raise HTTPException(409, f"ไม่มีกล่องขนาด {reservation['box_size']} ว่างตอนนี้")
+        raise HTTPException(409, f"ไม่มีกล่อง{'ใหญ่' if reservation['box_size'] == 'large' else 'เล็ก'}ว่างตอนนี้")
 
     with db.LOCK:
         db.db().execute("UPDATE boxes SET status='OPEN_FOR_DROP' WHERE id=?", (box["id"],))
@@ -167,36 +185,63 @@ async def confirm_drop(session_id: int):
         db.db().execute("UPDATE drop_sessions SET status='COMPLETED' WHERE id=?", (session_id,))
         db.db().commit()
 
-    await serial_link.open_box(box["label"])
     db.log_event(
         "drop_confirmed",
         json.dumps({"session_id": session_id, "reservation_id": reservation["id"], "box": box["label"]}),
     )
-
+    rider_tg_id = db.db().execute(
+        "SELECT tg_user_id FROM riders WHERE id = ?", (session["rider_id"],)
+    ).fetchone()["tg_user_id"]
     customer_tg_id = db.db().execute(
         "SELECT tg_user_id FROM customers WHERE id = ?", (reservation["customer_id"],)
     ).fetchone()["tg_user_id"]
-    asyncio.create_task(_finish_drop(reservation["id"], box["id"], box["label"], customer_tg_id))
+    asyncio.create_task(_finish_drop(reservation["id"], box["id"], box["label"], customer_tg_id, rider_tg_id))
 
     return {"status": "OPENING", "box_label": box["label"], "reservation_id": reservation["id"]}
 
 
-async def _finish_drop(reservation_id: int, box_id: int, box_label: str, customer_tg_id: int) -> None:
-    closed = await serial_link.wait_for_door_closed(box_label, timeout=120)
-    weight_ok = await serial_link.wait_for_weight_confirm(box_label, timeout=15) if closed else False
+async def _finish_drop(reservation_id: int, box_id: int, box_label: str, customer_tg_id: int, rider_tg_id: int) -> None:
+    from . import reservations as res_router
 
+    result = await doors.run(box_label)
+    info = {"reservation_id": reservation_id, "box": box_label, "closed": result.closed,
+            "auto_closed": result.auto_closed, "grams": result.grams}
+
+    if not result.closed:
+        with db.LOCK:
+            db.db().execute("UPDATE boxes SET status='FAULT' WHERE id=?", (box_id,))
+            db.db().commit()
+        db.log_event("drop_door_fault", json.dumps(info))
+        telegram_push.push_to_rider(rider_tg_id, f"⚠️ ประตู {box_label} ปิดไม่ได้ แจ้งแอดมินแล้ว")
+        return
+
+    if not result.put_in:
+        # shut and locked, but the weight says nothing went in: the box is free again
+        with db.LOCK:
+            db.db().execute("UPDATE boxes SET status='FREE' WHERE id=?", (box_id,))
+            db.db().execute("UPDATE reservations SET box_id=NULL WHERE id=?", (reservation_id,))
+            db.db().commit()
+        db.log_event("drop_nothing_put_in", json.dumps(info))
+        why = "ประตูเปิดค้างนานเกินไป ตู้ปิดและล็อกเอง" if result.auto_closed else "ประตูปิดแล้ว"
+        telegram_push.push_to_rider(rider_tg_id, f"{why} แต่ไม่พบของในกล่อง ถ้ายังต้องฝากอยู่ กด /drop ใหม่")
+        return
+
+    now = clock.now()
+    paid_until = now + timedelta(hours=config.FREE_STORAGE_HOURS)
+    code = "OBX1:" + __import__("secrets").token_urlsafe(12)
     with db.LOCK:
-        if closed and weight_ok:
-            db.db().execute("UPDATE boxes SET status='STORED' WHERE id=?", (box_id,))
-            db.db().execute(
-                "UPDATE reservations SET status='STORED', stored_at=? WHERE id=?",
-                (db.now_iso(), reservation_id),
-            )
+        db.db().execute("UPDATE boxes SET status='STORED' WHERE id=?", (box_id,))
+        db.db().execute(
+            "UPDATE reservations SET status='STORED', stored_at=?, paid_until=?, pickup_code=?, "
+            "pickup_code_used_at=NULL, fee_notice_at=NULL WHERE id=?",
+            (now.isoformat(), paid_until.isoformat(), code, reservation_id),
+        )
         db.db().commit()
-
-    db.log_event(
-        "drop_finished" if (closed and weight_ok) else "drop_confirm_failed",
-        json.dumps({"reservation_id": reservation_id, "closed": closed, "weight_ok": weight_ok}),
+    db.log_event("drop_finished", json.dumps(info))
+    telegram_push.push_to_rider(rider_tg_id, f"✅ ฝากของเข้า {box_label} เรียบร้อย ขอบคุณครับ")
+    telegram_push.push_to_customer(
+        customer_tg_id,
+        f"📦 ของถึงแล้ว! อยู่ใน {box_label}\n"
+        f"ฝากฟรีถึง {res_router.th_time(paid_until.isoformat())} หลังจากนั้นวันละ "
+        f"{config.STORAGE_FEE_THB_PER_DAY:.0f} บาท\nมารับเมื่อไหร่ กด /pickup แล้วเอา QR ไปสแกนที่จุดสแกนหน้าตู้",
     )
-    if closed and weight_ok:
-        telegram_push.push_to_customer(customer_tg_id, f"📦 ของถึงแล้ว! เก็บไว้ที่กล่อง {box_label}")

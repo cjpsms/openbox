@@ -61,14 +61,15 @@ async def get_drop_session(session_id: int) -> dict:
     return resp.json()
 
 
-async def pick_candidate(session_id: int, reservation_id: int) -> dict:
-    resp = await _client.post(f"/drop-sessions/{session_id}/pick", data={"reservation_id": reservation_id})
+async def pick_candidate(session_id: int, reservation_id: int, tg_user_id: int) -> dict:
+    resp = await _client.post(f"/drop-sessions/{session_id}/pick",
+                              data={"reservation_id": reservation_id, "tg_user_id": tg_user_id})
     _raise_for_status(resp)
     return resp.json()
 
 
-async def confirm_drop(session_id: int) -> dict:
-    resp = await _client.post(f"/drop-sessions/{session_id}/confirm")
+async def confirm_drop(session_id: int, tg_user_id: int) -> dict:
+    resp = await _client.post(f"/drop-sessions/{session_id}/confirm", data={"tg_user_id": tg_user_id})
     _raise_for_status(resp)
     return resp.json()
 

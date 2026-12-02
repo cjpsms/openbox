@@ -10,9 +10,8 @@ router files for the pattern.
 
 import sqlite3
 import threading
-from datetime import datetime, timezone
 
-from . import config
+from . import clock, config
 
 LOCK = threading.Lock()
 
@@ -47,6 +46,8 @@ CREATE TABLE IF NOT EXISTS boxes (
     size TEXT NOT NULL,            -- 'small' | 'large'
     status TEXT NOT NULL DEFAULT 'FREE'
         -- FREE -> OPEN_FOR_DROP -> STORED -> OPEN_FOR_PICKUP -> FREE
+        -- STORED -> ABANDONED (fee unpaid, unlocked) -> FREE once the item is gone
+        -- FAULT = a door that did not shut even after the motor tried
 );
 
 CREATE TABLE IF NOT EXISTS reservations (
@@ -56,7 +57,7 @@ CREATE TABLE IF NOT EXISTS reservations (
     box_id INTEGER REFERENCES boxes(id),
     status TEXT NOT NULL DEFAULT 'AWAITING_PAYMENT',
         -- AWAITING_PAYMENT -> WAITING_DROP -> STORED -> OPEN_FOR_PICKUP
-        -- -> DONE | CANCELLED | EXPIRED
+        -- -> DONE | CANCELLED | EXPIRED | ABANDONED
     order_platform TEXT,
     order_id TEXT,
     recipient_name TEXT,
@@ -66,7 +67,12 @@ CREATE TABLE IF NOT EXISTS reservations (
     created_at TEXT NOT NULL,
     paid_at TEXT,
     stored_at TEXT,
-    picked_up_at TEXT
+    picked_up_at TEXT,
+    paid_until TEXT,               -- storage paid up to here (free period + fees)
+    pickup_code TEXT UNIQUE,       -- the single-use pickup QR
+    pickup_code_used_at TEXT,
+    fee_notice_at TEXT,
+    abandoned_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS payments (
@@ -121,9 +127,22 @@ def db() -> sqlite3.Connection:
     return _conn
 
 
+# columns added after the first release; ALTER TABLE adds them to an existing openbox.db
+_ADDED_COLUMNS = {
+    "reservations": [("paid_until", "TEXT"), ("pickup_code", "TEXT"), ("pickup_code_used_at", "TEXT"),
+                     ("fee_notice_at", "TEXT"), ("abandoned_at", "TEXT")],
+}
+
+
 def init_db() -> None:
     with LOCK:
         db().executescript(SCHEMA)
+        for table, cols in _ADDED_COLUMNS.items():
+            have = {r["name"] for r in db().execute(f"PRAGMA table_info({table})")}
+            for name, kind in cols:
+                if name not in have:
+                    db().execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+        db().execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_res_pickup_code ON reservations(pickup_code)")
         db().commit()
         _seed_boxes()
 
@@ -141,7 +160,7 @@ def _seed_boxes() -> None:
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 def log_event(kind: str, detail_json: str = "{}") -> None:

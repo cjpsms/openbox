@@ -6,28 +6,23 @@ not-yet-built piece — see LOG. For now cj approves directly via
 POST /riders/{tg_user_id}/approve, e.g. with curl, until that bot exists).
 """
 
+import logging
 import json
 import sqlite3
-import uuid
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
-from .. import config, db, matching, telegram_push, vision
+from .. import config, db, matching, telegram_push, uploads, vision
+
+logger = logging.getLogger("openbox.riders")
 
 router = APIRouter(prefix="/riders", tags=["riders"])
-
-
-def _save_upload(upload_bytes: bytes, subdir: str, suffix: str = ".jpg") -> str:
-    path = config.MEDIA_DIR / subdir / f"{uuid.uuid4().hex}{suffix}"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(upload_bytes)
-    return str(path)
 
 
 def _row_or_404(tg_user_id: int) -> sqlite3.Row:
     row = db.db().execute("SELECT * FROM riders WHERE tg_user_id = ?", (tg_user_id,)).fetchone()
     if row is None:
-        raise HTTPException(404, "rider not registered")
+        raise HTTPException(404, "ยังไม่ได้สมัครไรเดอร์ พิมพ์ /start เพื่อสมัคร")
     return row
 
 
@@ -55,12 +50,13 @@ async def register_rider(tg_user_id: int = Form(...), name: str = Form(...), pho
 @router.post("/{tg_user_id}/card")
 async def submit_employee_card(tg_user_id: int, file: UploadFile = File(...)):
     rider = _row_or_404(tg_user_id)
-    image_path = _save_upload(await file.read(), "rider_cards", ".jpg")
+    image_path = uploads.save_upload(await file.read(), "rider_cards", ".jpg")
 
     try:
         result = await vision.extract_json(image_path, vision.EMPLOYEE_CARD_PROMPT)
     except RuntimeError as e:
-        raise HTTPException(502, f"vision extraction failed: {e}")
+        logger.warning("vision failed: %s", e)
+        raise HTTPException(502, "อ่านรูปไม่สำเร็จ (ระบบ AI ขัดข้อง) ลองส่งใหม่อีกครั้ง")
 
     is_plausible = bool(result.get("is_employee_card"))
     confidence = float(result.get("confidence") or 0.0)
