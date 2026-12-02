@@ -12,6 +12,7 @@ A smart locker for online orders: customers and riders use Telegram bots, an STM
 | [`slip-checker`](slip-checker) | Earlier standalone SlipOK slip check, now part of openbox-api |
 | [`showcase`](showcase) | One-page showcase with a clickable customer and rider demo |
 | [`hardware`](hardware) | The locker cabinet: laser-cut files, 3D-printed door parts, virtual assembly check |
+| [`sim`](sim) | Whole-system simulator: real api and bots, fake Telegram and STM32, 3D cabinet, automatic flow tests |
 
 ## Hardware
 
