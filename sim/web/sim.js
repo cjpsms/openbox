@@ -463,9 +463,11 @@ function buildCabinet(THREE, OrbitControls) {
   const addTo = (obj, door) => {
     if (door && pivots[door]) { const p = pivots[door]; obj.position.sub(p.position); p.add(obj); } else scene.add(obj);
   };
+  const woodMeshes = {};
   for (const p of M.plates) {
     const g = plateGeom(p);
     const mesh = new THREE.Mesh(g, woodMat[p.group]);
+    (woodMeshes[p.group] ||= []).push(mesh);
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), edgeMat));
     addTo(mesh, pivots[p.code] ? p.code : null);
   }
@@ -540,12 +542,17 @@ function buildCabinet(THREE, OrbitControls) {
 
   // wood opacity
   const op = $('#opacity');
+  // opacity 0 or an unticked group hides that wood completely, outlines too
+  const woodBoxes = [...document.querySelectorAll('#wood-groups input')];
   const applyOpacity = () => {
     const v = op.value / 100;
     for (const m of woodMats) { m.opacity = v; m.depthWrite = v > 0.95; m.needsUpdate = true; }
     edgeMat.opacity = 0.15 + 0.45 * v;
+    for (const b of woodBoxes) for (const m of woodMeshes[b.value] || []) m.visible = v > 0 && b.checked;
   };
-  op.addEventListener('input', applyOpacity); applyOpacity();
+  op.addEventListener('input', applyOpacity);
+  for (const b of woodBoxes) b.addEventListener('change', applyOpacity);
+  applyOpacity();
 
   const VIEWS = {
     front: { pos: [327, 290, 980], at: [327, 220, -183] },

@@ -61,6 +61,13 @@
       <p class="view-msg" id="view-msg">กำลังโหลดโมเดลตู้...</p>
       <div class="view-tools">
         <label class="slider">ความทึบของไม้ <input type="range" id="opacity" min="0" max="100" value="25"></label>
+        <fieldset class="wood-groups" id="wood-groups"><legend class="sr">แสดงไม้ส่วนไหน</legend>
+          <label><input type="checkbox" value="cab" checked> ตัวตู้</label>
+          <label><input type="checkbox" value="door" checked> ประตู</label>
+          <label><input type="checkbox" value="tray" checked> ถาด</label>
+          <label><input type="checkbox" value="tower" checked> เสาข้าง</label>
+          <label><input type="checkbox" value="mech" checked> ฐานกลไก</label>
+        </fieldset>
         <div class="seg" role="group" aria-label="มุมมอง">
           <button type="button" data-view="front" class="on">หน้า</button>
           <button type="button" data-view="over">เฉียง</button>
