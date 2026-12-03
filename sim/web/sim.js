@@ -450,6 +450,7 @@ function buildCabinet(THREE, OrbitControls) {
     const c = axis(p.pq[0]), d = axis(p.pq[1]), n = axis(p.n);
     const m = new THREE.Matrix4().set(c[0], d[0], n[0], n[0] * p.lo, c[1], d[1], n[1], n[1] * p.lo,
                                       c[2], d[2], n[2], n[2] * p.lo, 0, 0, 0, 1);
+    if (p.mat) m.set(...p.mat.slice(0, 8), ...p.mat.slice(8).map(v => -v), 0, 0, 0, 1);   // slanted piece (scan hood): its own axes, z flipped like axis()
     g.applyMatrix4(m);
     if (m.determinant() < 0) flipWinding(g);
     return g;

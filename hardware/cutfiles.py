@@ -47,6 +47,7 @@ BEARING = (26.0, 10.0, 8.0)               # 6000-2RS: outside, bore, width
 TT_PIN = 11.5                             # TT gearbox: locating pin 11.5 from the shaft, shaft 10 from the gearbox end (cj)
 TOWER_IN_W, TOWER_IN_D = 184, 130         # tower inside width / depth (RPi USB plugs need ~30 mm before the back panel)
 IPAD_W, IPAD_H, IPAD_T = 178.5, 247.6, 6.1
+SCAN_FRONT, SCAN_BACK, SCAN_LEN = (170.0, 130.0), (87.0, 55.0), 110.0   # scan hood: front window w x h, back w x h, depth
 IPAD_LEG = 12.0                           # iPad stands on 2 legs this tall; the charge plug goes in between them
 IPAD_SCREEN_W, IPAD_SCREEN_H = 157.8, 227.1
 
@@ -121,7 +122,7 @@ def build():
     TW0, TW1 = W, W + TOWER_IN_W              # tower inside x
     TX1 = TW1 + T                             # tower outer right
     TZB = -FR + T + TOWER_IN_D                # tower back z
-    Y_SH = [44.0, 88.0, 356.0, 452.0]        # tower shelves (bottom of each); scan bay 90 inside
+    Y_SH = [44.0, 88.0, 356.0, 356.0]        # tower shelves (bottom of each); [2] = top of the iPad bay = roof [3] (no scan bay)
     TH = Y_SH[3] + T                          # tower top
 
     # doors: hinge axis (TT motor shaft below, bearing in the roof above), hinge edge 10 mm past the axis
@@ -141,6 +142,7 @@ def build():
     c2 = add("C2", "ข้างขวา ส่วนหน้า (ผนังร่วมกับเสา)", (W - T, 0, -FR), (W, TH, TZB), 0, -1, 95, "cab")
     add("C13", "ข้างขวา ส่วนหลัง", (W - T, 0, TZB), (W, HT, ZB), 0, -1, 95, "cab")
     c2.cuts.append(stadium(34, 19, 54, 19, 20))                       # door + load cell wires: under the ledge -> control bay
+    c2.cuts.append(circ(80, HT + 22, 16))                              # cam2 USB cable: cabinet roof -> iPad bay -> cable shaft
     c3 = add("C3", "หลังคา", (0, RU, -FR), (W, HT, ZB), 1, -1, 80, "cab")
     for d in doors.values():
         c3.cuts.append(circ(d["xa"], ZD, BEARING[0]))                 # 6000 bearing pressed in, 10 mm pin from the door cap
@@ -224,7 +226,7 @@ def build():
         w1.cuts.append(stadium(z, Y_SH[0] + T + 6, z, Y_SH[1] - 4, 4))                       # vents next to the RPi
     sh = []
     for code, nm, y, hid in (("W2", "ชั้นวาง RPi", Y_SH[0], +1), ("W3", "ชั้นใต้ iPad", Y_SH[1], -1),
-                             ("W4", "ชั้นแสกน", Y_SH[2], -1), ("W5", "หลังคาเสา", Y_SH[3], -1)):
+                             ("W5", "หลังคาเสา", Y_SH[3], -1)):
         sh.append(add(code, nm, (W - T, y, -FR), (TX1, y + T, TZB), 1, hid, 70, "tower"))
     TXC = (TW0 + TW1) / 2
     RPI = (W + 124, -12.0)                                               # RPi 4 corner (x, z): 56 wide, 85 deep, USB end at the back
@@ -232,8 +234,7 @@ def build():
     mod(sh[0], RPI[0], RPI[1], RPI[0] + 56, RPI[1] + 85, "RPI4")
     sh[1].cuts.append(rect(TXC - 9, -FR + T, TXC + 9, -FR + T + 14))  # iPad USB-C plug goes down here
     for s_ in sh[1:]:
-        s_.cuts.append(circ(TW1 - 25, 55, 26))                         # cable shaft: cameras + scanner light -> RPi (USB plug fits)
-    sh[3].cuts.append(circ(TXC, 40, 10))                               # scanner camera screw
+        s_.cuts.append(circ(TW1 - 25, 55, 26))                         # cable shaft: cameras -> RPi (USB plug fits)
     add("W6", "แผ่นปิดล่างเสา", (TW0, 0, -FR), (TX1, Y_SH[0] + T, -FR + T), 2, -1, 50, "tower")
     e1 = add("E1", "พื้นเสา (แผงคุมไฟ)", (W - T, 0, -FR), (TX1, T, TZB), 1, +1, 65, "tower")
     mod(e1, W + 8, 78, W + 24, 104, "12V")                                 # DC jack -> screw terminal, at the back panel cord slot
@@ -263,8 +264,6 @@ def build():
     for i, x in enumerate((TXC - IPAD_W / 2 + 18, TXC + IPAD_W / 2 - 18)):   # iPad legs, the middle stays free for the plug
         add(f"W{14 + i}", "ขาวาง iPad", (x - T / 2, Y_SH[1], -FR + T), (x + T / 2, Y_SH[1] + T + IPAD_LEG, -FR + T + 16),
             0, +1, 30, "tower")
-    w11 = add("W11", "หน้าช่องแสกน", (W - T, Y_SH[2], -FR), (TX1, TH, -FR + T), 2, +1, 50, "tower")
-    w11.cuts.append(rrect(TW0 + 12, Y_SH[2] + T + 10, TW1 - 12, Y_SH[2] + T + 58, 6))
 
     # back panel over the whole tower back: cj hangs it on his own hinges and fits his own lock (glue / nails / screws).
     w13 = add("W13", "ฝาหลังเสา (บานพับ + กุญแจของ cj)", (W, 0, TZB), (TX1, TH, TZB + T), 2, -1, 50, "tower", keep_apart=True)
@@ -312,7 +311,40 @@ def build():
     add("K3", "ชิ้นทดสอบ ร่อง", (5100, 0, 0), (5150, T, 40), 1, -1, 60, "test")
     add("K4", "ชิ้นทดสอบ เดือย", (5110, -24, 17), (5140, T, 17 + T), 2, -1, 50, "test")
 
-    dims = dict(W=W, BT=BT, FU=FU, FT=FT, RU=RU, HT=HT, ZB=ZB, TH=TH, TX1=TX1, TZB=TZB, doors=doors,
+    # ---------------- scan hood: a square pyramid lying on the cabinet roof, wide end to the front ----------------
+    # Two slanted sides + slanted top + back plate, glued (butt joints, no fingers: the panels are not square to the
+    # cabinet). The roof is its floor. cj glues a clear sheet over the front opening. cam2 looks out through the back
+    # plate, so the lens is SCAN_LEN behind the window.
+    free = []
+
+    def unit(v):
+        v = np.asarray(v, float)
+        return v / np.linalg.norm(v)
+
+    def free_piece(code, name, pts, o, u, v, holes=()):
+        u, v = unit(u), unit(v)
+        w = np.cross(u, v)                                   # thickness goes this way
+        poly = Polygon(pts)
+        for h in holes:
+            poly = poly.difference(h)
+        free.append(dict(code=code, name=name, group="cab", poly=poly, o=list(map(float, o)), u=list(u), v=list(v), w=list(w)))
+
+    (fw, fh), (bw, bh), L = SCAN_FRONT, SCAN_BACK, SCAN_LEN
+    hx = W - 100.0                                           # hood centre line (x), over the large box, clear of the bearing
+    zf, zb = -FR, -FR + L
+    ls = math.hypot((fw - bw) / 2, L)
+    free_piece("V1", "ข้างกล่องสแกน ขวา", [(0, 0), (ls, 0), (ls, bh), (0, fh)], (hx + fw / 2, HT, zf),
+               (-(fw - bw) / 2, 0, L), (0, 1, 0))
+    free_piece("V2", "ข้างกล่องสแกน ซ้าย", [(0, 0), (ls, 0), (ls, fh), (0, bh)], (hx - bw / 2, HT, zb),
+               (-(fw - bw) / 2, 0, -L), (0, 1, 0))
+    lt = math.hypot(fh - bh, L)
+    d0 = (fw - bw) / 2
+    free_piece("V3", "หลังคากล่องสแกน", [(0, 0), (bw, 0), (bw + d0, lt), (-d0, lt)], (hx - bw / 2, HT + bh, zb),
+               (1, 0, 0), (0, fh - bh, -L))
+    free_piece("V4", "หลังกล่องสแกน (ติดกล้อง)", [(0, 0), (bw, 0), (bw, bh), (0, bh)], (hx - bw / 2, HT, zb),
+               (1, 0, 0), (0, 1, 0), holes=[Point(bw / 2, bh / 2).buffer(12, 32)])
+
+    dims = dict(W=W, BT=BT, FU=FU, FT=FT, RU=RU, HT=HT, ZB=ZB, TH=TH, TX1=TX1, TZB=TZB, doors=doors, free=free, hx=hx,
                 DY0=DY0, DY1=DY1, ZD=ZD, RH=RH, XC=XC, ZC=ZC, Y_SH=Y_SH,
                 TW0=TW0, TW1=TW1, TXC=TXC, RPI=RPI, DX0=DX0, DX1=DX1)
     return P, dims
@@ -676,6 +708,18 @@ def main():
         holes_rot = [(h - (hy + hh), hx, hh, hw) for hx, hy, hw, hh in holes]
         items.append(dict(p=p, poly=poly, g=gs, marks=marks, w=w, h=h, holes=holes, holes_rot=holes_rot,
                           area=poly.area, mass=poly.area * T * DENSITY))
+    for fp in dims["free"]:
+        p = type("FreePiece", (), dict(code=fp["code"], name=fp["name"], group=fp["group"], engrave=[]))()
+        poly = fp["poly"]
+        g = poly.buffer(args.kerf / 2, join_style=2, mitre_limit=10) if args.kerf else poly
+        x0, y0, x1, y1 = g.bounds
+        flip = lambda a, b, x0=x0, y1=y1: (np.asarray(a) - x0, y1 - np.asarray(b))
+        marks = [transform(flip, m) for m in label_for(poly, p.code)]
+        gs = transform(flip, g)
+        w, h = x1 - x0, y1 - y0
+        holes = free_holes(gs, w, h)
+        items.append(dict(p=p, poly=poly, g=gs, marks=marks, w=w, h=h, holes=holes,
+                          holes_rot=[(h - (hy + hh), hx, hh, hw) for hx, hy, hw, hh in holes], area=poly.area, mass=poly.area * T * DENSITY))
     sheets = pack(items)
 
     for si, sh in enumerate(sheets):
@@ -836,20 +880,23 @@ def parts3d(d):
          [B(ipx, Y[1] + T + IPAD_LEG, -FR + T, ipx + IPAD_W, Y[1] + T + IPAD_LEG + IPAD_H, -FR + T + IPAD_T)],
          "วางตั้งหลังกรอบ W8 ช่องชาร์จอยู่ด้านล่าง สายลอดร่องใน W3 ลงช่อง RPi ลงรูใน W2 แล้วออกทางร่องสายที่ขอบล่างของฝาหลังเสา ด้านหลังมีคาน W9, W10 กันล้ม",
          on="W3, W8")
-    part("cam2", "กล้อง cam2 (จุดสแกน: ฉลากพัสดุ และ QR รับของ)", "ช่องแสกน", "cam",
-         [B(TXC - 40, Y[3] - 45, 40, TXC + 40, Y[3], 70), B(TXC - 9, Y[3] - 31, 30, TXC + 9, Y[3] - 13, 40, "dark")],
-         "เว็บแคม USB ที่มีอยู่ (หัวสี่เหลี่ยม ไฟ LED 4 ดวง ขนาดในแบบเป็นค่าประมาณ) ถอดขาคองูออก ห้อยหัวกล้องใต้หลังคาเสา W5 "
-         "(ใช้กาวร้อน เทป หรือสกรูที่รู 10 มม. ตามที่สะดวก) หันเข้าหน้าต่าง W11 ห่างราว 8 ซม. หมุนเลนส์ตั้งโฟกัสใกล้ "
-         "ไรเดอร์แปะฉลากพัสดุ ลูกค้าส่องจอมือถือที่มี QR "
-         "สาย USB ลงรูช่องสายไป RPi", on="W5", approx=True)
-    part("led", "ไฟส่องฉลาก", "ช่องแสกน", "led",
-         [B(TW0 + 12, Y[2] + T + 62, -FR + T, TW1 - 12, Y[2] + T + 66, -FR + T + 5)],
-         "ไฟ USB ติดหลัง W11 เหนือหน้าต่าง เสียบพอร์ต USB ของ RPi เปิดค้างไว้ตลอด (RPi 4 ปิดทีละพอร์ตไม่ได้)", on="W11", approx=True)
+    # cj's USB webcams: head 71 x 39 x 22, gooseneck 135, cone base 60 high (base width not measured: ~90 assumed)
+    CW, CH, CT, NECK, BASE_H, BASE_R = 71.0, 39.0, 22.0, 135.0, 60.0, 45.0
+    HT_, hx = d["HT"], d["hx"]
+    zb_ = -FR + SCAN_LEN + T                                   # back face of the hood's back plate V4
+    cy_ = HT_ + SCAN_BACK[1] / 2                               # lens height (centre of V4)
+    part("cam2", "กล้อง cam2 (จุดสแกน: ฉลากพัสดุ และ QR รับของ)", "กล่องสแกน", "cam",
+         [B(hx - CW / 2, cy_ - CH / 2, zb_, hx + CW / 2, cy_ + CH / 2, zb_ + CT),
+          B(hx - 8, cy_ - 8, zb_ - 4, hx + 8, cy_ + 8, zb_, "dark")],          # lens in the 24 mm hole
+         "เว็บแคม USB ที่มีอยู่ ถอดขาคองูออก ติดหัวกล้องหลังแผ่น V4 ให้เลนส์ตรงรู 24 มม. (กาวร้อนหรือเทปโฟม) มองออกทางปากกล่องด้านหน้า "
+         f"เลนส์ห่างแผ่นใสราว {SCAN_LEN / 10:.0f} ซม. หมุนเลนส์ตั้งโฟกัสที่ระยะนี้ ไฟ LED ในตัวกล้องส่องฉลาก "
+         "ไรเดอร์ยื่นฉลากพัสดุแนบแผ่นใส ลูกค้ายื่นจอมือถือที่มี QR แนบแผ่นใส "
+         "สาย USB วิ่งบนหลังคาตู้ เข้าเสาทางรู 16 มม. ใน C2 แล้วลงรูช่องสายไป RPi", on="V4", approx=True)
     part("cam1", "กล้อง cam1 (มองหน้าตู้)", "บนเสา", "cam",
-         [CY(TXC, 40, 45, TH, TH + 10, "dark"), CY(TXC, 40, 4, TH + 10, TH + 200, "dark"),
-          B(TXC - 40, TH + 200, 20, TXC + 40, TH + 245, 50)],
-         "เว็บแคม USB ตัวเดียวกับ cam2 ตั้งบนหลังคาเสาด้วยขาตั้งคองูของมันเอง ดัดคอให้มองหน้าตู้ (ขนาดในแบบเป็นค่าประมาณ) "
-         "สาย USB วิ่งบนหลังคาไปลงรูช่องสาย",
+         [CY(TXC, 40, BASE_R, TH, TH + BASE_H, "dark"), CY(TXC, 40, 4, TH + BASE_H, TH + BASE_H + NECK, "dark"),
+          B(TXC - CW / 2, TH + BASE_H + NECK, 40 - CT / 2, TXC + CW / 2, TH + BASE_H + NECK + CH, 40 + CT / 2)],
+         "เว็บแคม USB ตัวเดียวกับ cam2 (หัว 7.1 x 3.9 x 2.2 ซม. คอ 13.5 ซม. ฐานทรงกรวยสูง 6 ซม.) ตั้งบนหลังคาเสาด้วยขาตั้งของมันเอง "
+         "ดัดคอให้มองหน้าตู้ สาย USB วิ่งบนหลังคาไปลงรูช่องสาย",
          on="W5", approx=True)
     part("strip", "ปลั๊กพ่วง + อะแดปเตอร์ 3 ตัว", "นอกตู้", "dark",
          [B(W + 102, 0, 260, W + 182, 35, 360), B(W + 112, 35, 270, W + 142, 75, 305, "jack"), B(W + 148, 35, 270, W + 174, 70, 298, "jack"),
@@ -889,18 +936,15 @@ def parts3d(d):
          [(TXC, Y[1] + T, -21), (TXC, Y[1] - 3, -17), (TXC, yb + 32, -10), (TW0 + 16, yb + 20, 26), (TW0 + 16, 30, 26),
           (W + 60, 30, 90), (W + 60, 14, 100), (W + 60, 14, 140), (W + 160, 40, 284)],
          "ลอดร่องใน W3 ลงช่อง RPi ลงรูใน W2 แล้วออกร่องสายใต้ฝาหลังเสาไปที่ชาร์จ", 1.6)
-    wire("usb1", "USB: AI CAM ไป RPi", "usb",
+    wire("usb1", "USB: cam1 ไป RPi", "usb",
          [(TXC, TH + 4, -5), (TXC, TH + 4, 50), (TW1 - 22, TH + 4, 55), (TW1 - 22, yb + 36, 55), (TW1 - 22, yb + 30, 92),
           (rx + 42, yb + 11, 92), (rx + 42, yb + 11, rz + 88)],
-         "บนหลังคาเสา ลงรูช่องสายผ่าน W5, W4, W3 แล้วเสียบ USB ของ RPi จากด้านหลัง", 1.6)
+         "บนหลังคาเสา ลงรูช่องสายผ่าน W5, W3 แล้วเสียบ USB ของ RPi จากด้านหลัง", 1.6)
     wire("usb2", "USB: cam2 ไป RPi", "usb",
-         [(TXC + 16, Y[3] - 12, 40), (TW1 - 28, Y[3] - 12, 52), (TW1 - 28, yb + 36, 52), (TW1 - 28, yb + 26, 92),
-          (rx + 18, yb + 11, 92), (rx + 18, yb + 11, rz + 88)],
-         "ลงรูช่องสายเส้นเดียวกับ AI CAM", 1.6)
-    wire("ledw", "สายไฟส่องฉลาก", "p5",
-         [(TW1 - 14, Y[2] + T + 64, -21), (TW1 - 20, Y[2] + T + 64, 10), (TW1 - 22, Y[2] + T + 64, 60), (TW1 - 22, yb + 40, 60),
-          (rx + 52, yb + 12, rz + 40)],
-         "ลงรูช่องสายมาเสียบ USB ของ RPi", 1.0)
+         [(hx + CW / 2 - 4, cy_, zb_ + CT / 2), (hx + CW / 2 + 8, HT_ + 4, zb_ + CT / 2), (W - 20, HT_ + 4, 80), (W - 8, HT_ + 22, 80),
+          (W + 10, HT_ + 22, 80), (TW1 - 28, HT_ + 22, 52),
+          (TW1 - 28, yb + 26, 52), (TW1 - 28, yb + 26, 92), (rx + 18, yb + 11, 92), (rx + 18, yb + 11, rz + 88)],
+         "จากหลังกล่องสแกนวิ่งบนหลังคาตู้ ลอดรูใน C2 เข้าช่อง iPad ด้านหลัง ลงรูช่องสายใน W3 ไป RPi", 1.6)
     return parts, wires
 
 
@@ -913,6 +957,12 @@ def write_model(P, d):
         plates.append(dict(code=p.code, name=p.name, group=p.group, n=p.n, pq=list(p.pq), lo=round(p.lo[p.n], 3),
                            t=round(p.hi[p.n] - p.lo[p.n], 3), outer=ring(p.world.exterior),
                            holes=[ring(h) for h in p.world.interiors]))
+    for fp in d["free"]:
+        ring = lambda r: [[round(a, 2), round(b, 2)] for a, b in list(r.coords)[:-1]]
+        u, v, w, o = fp["u"], fp["v"], fp["w"], fp["o"]
+        plates.append(dict(code=fp["code"], name=fp["name"], group=fp["group"], n=2, pq=[0, 1], lo=0, t=T,
+                           outer=ring(fp["poly"].exterior), holes=[ring(h) for h in fp["poly"].interiors],
+                           mat=[u[0], v[0], w[0], o[0], u[1], v[1], w[1], o[1], u[2], v[2], w[2], o[2]]))
     parts, wires = parts3d(d)
     doors = {("D1" if k == "S" else "D2"): dict(xa=v["xa"], x1=v["x1"], lock=v["lock"], rib=("D3" if k == "S" else "D4"))
              for k, v in d["doors"].items()}

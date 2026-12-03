@@ -416,6 +416,21 @@ slide("W12 slides onto C2 before W1 goes on", ["W12"], ["W1", "W7", "W8"], (-1, 
 slide("W7 pushed into its opening from the front", ["W7"], [], (0, 0, 1), 20)
 slide("W8 pushed into its opening from the front", ["W8"], [], (0, 0, 1), 20)
 slide("W13 back panel put on from behind", ["W13"], [], (0, 0, -1), 30)
+# scan hood V1-V4: slanted, glued on the roof, so they are not in the box joint solver; check them on their own
+hood = {}
+for fp in D["free"]:
+    poly = fp["poly"].buffer(-0.3)
+    a0, b0, a1, b1 = poly.bounds
+    A, B_ = np.meshgrid(np.arange(a0, a1, 1.0), np.arange(b0, b1, 1.0))
+    A, B_ = A.ravel(), B_.ravel()
+    keep = shapely.contains_xy(poly, A, B_)
+    o, u, v, w = (np.array(fp[k]) for k in ("o", "u", "v", "w"))
+    hood[fp["code"]] = np.concatenate([o + np.outer(A[keep], u) + np.outer(B_[keep], v) + c * w for c in (0.5, T / 2, T - 0.5)])
+for c, pts in hood.items():
+    h = hits(pts, ALL)
+    report(f"scan hood {c} clear of every piece and part", not h, ", ".join(h))
+report("scan hood sits on the roof (touches C3 top, not inside it)",
+       abs(min(p_[1] for p_ in np.concatenate([hood["V1"], hood["V2"]])) - (D["HT"] + 0.5)) < 1.0, "")
 for c in ("W9", "W10"):
     slide(f"{c} (not glued) pushed out sideways through W1", [c], [], (-1, 0, 0), 200)
 ipad = [p.name for p in prims if p.part["id"] == "ipad"]
