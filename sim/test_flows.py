@@ -661,13 +661,13 @@ def s_box_sizes(sim: Sim):
     inner = {"small": (sw, h, din), "large": (lw, h, din)}
     src = (HERE.parent / "telegram-bot" / "bot.py").read_text()
     for size in ("small", "large"):
-        m = re.search(rf'"{size}": "[^"]*?(\d+)x(\d+)x(\d+)', src)
+        m = re.search(rf'"{size}": "[^"]*?([\d.]+)x([\d.]+)x([\d.]+)', src)
         if not check(f"บอทลูกค้าบอกขนาดกล่อง{'เล็ก' if size == 'small' else 'ใหญ่'}เป็นตัวเลข", m is not None):
             continue
-        offered = tuple(int(v) * 10 for v in m.groups())
+        offered = tuple(float(v) * 10 for v in m.groups())
         fits = all(x <= y for x, y in zip(sorted(offered), sorted(inner[size])))
         check(f"กล่อง{'เล็ก' if size == 'small' else 'ใหญ่'}ที่บอทบอกลูกค้า ({'x'.join(m.groups())} ซม.) ใส่ช่องจริงได้",
-              fits, f"ช่องจริงข้างในประมาณ {'x'.join(str(v // 10) for v in inner[size])} ซม.")
+              fits, f"ช่องจริงข้างในประมาณ {'x'.join(f'{v / 10:g}' for v in inner[size])} ซม.")
 
 
 SCENARIOS = [

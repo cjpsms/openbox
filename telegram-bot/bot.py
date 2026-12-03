@@ -76,9 +76,9 @@ PROCESSING_FRAME_INTERVAL_SECONDS = 0.4
 DOTS_CYCLE = ["", ".", "..", "..."]
 
 BOX_LABELS = {
-    # inside sizes measured from hardware/cutfiles.py (2026-12-02): width x height x depth
-    "large": "กล่องใหญ่ (ของไม่เกิน 31x26x45 ซม.)",
-    "small": "กล่องเล็ก (ของไม่เกิน 22x26x45 ซม.)",
+    # inside sizes from hardware/cutfiles.py (2026-12-03): width x height x depth
+    "large": "กล่องใหญ่ (ของไม่เกิน 21.5x20.5x31.5 ซม.)",
+    "small": "กล่องเล็ก (ของไม่เกิน 18.5x20.5x31.5 ซม.)",
 }
 
 # In-memory, transient — same pattern as the old demo's pending_registrations.

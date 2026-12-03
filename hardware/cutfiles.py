@@ -38,14 +38,14 @@ SHEET_W, SHEET_H, MARGIN, GAP = 1200.0, 600.0, 5.0, 3.0
 DENSITY = 0.73e-3          # g/mm3, MDF
 
 # ---- design numbers -------------------------------------------------------------------------
-SW, LW, DIN, H = 220, 310, 450, 260      # small / large box inside width, depth, clear height: see SIZES.md
+SW, LW, DIN, H = 185, 215, 315, 205      # small / large box inside width, depth, clear height: see SIZES.md
 FR = 30                                   # front frame depth in front of the box openings
 LEG = 32                                  # space under the base for motors, servos, solenoids
 CELL_H = 12.7                             # bar load cell height
 KIT = (115.0, 98.0, 2.5, 24.0)            # cj's cell kit: plastic plates 115 x 98 x 2.5, outside height 24, cell in the middle
 BEARING = (26.0, 10.0, 8.0)               # 6000-2RS: outside, bore, width
 TT_PIN = 11.5                             # TT gearbox: locating pin 11.5 from the shaft, shaft 10 from the gearbox end (cj)
-TOWER_IN_W, TOWER_IN_D = 190, 130         # tower inside width / depth (RPi USB plugs need ~30 mm before the back panel)
+TOWER_IN_W, TOWER_IN_D = 184, 130         # tower inside width / depth (RPi USB plugs need ~30 mm before the back panel)
 IPAD_W, IPAD_H, IPAD_T = 178.5, 247.6, 6.1
 IPAD_SCREEN_W, IPAD_SCREEN_H = 157.8, 227.1
 
@@ -120,7 +120,7 @@ def build():
     TW0, TW1 = W, W + TOWER_IN_W              # tower inside x
     TX1 = TW1 + T                             # tower outer right
     TZB = -FR + T + TOWER_IN_D                # tower back z
-    Y_SH = [44.0, 100.0, 356.0, 482.0]        # tower shelves (bottom of each)
+    Y_SH = [44.0, 100.0, 356.0, 452.0]        # tower shelves (bottom of each); scan bay 90 inside
     TH = Y_SH[3] + T                          # tower top
 
     # doors: hinge axis (TT motor shaft below, bearing in the roof above), hinge edge 10 mm past the axis
@@ -135,8 +135,10 @@ def build():
 
     # ---------------- cabinet ----------------
     c1 = add("C1", "ข้างซ้าย", (0, 0, -FR), (T, HT, ZB), 0, +1, 90, "cab")
-    c2 = add("C2", "ข้างขวา (ผนังร่วมกับเสา)", (W - T, 0, -FR), (W, TH, ZB), 0, -1, 95, "cab")
-    c2.cuts.append(rect(TZB, HT, ZB + 1, TH + 1))                     # L shape: tall only where the tower is
+    # right wall in two pieces (packs on fewer sheets): C2 = front part, full tower height, shared with the tower;
+    # C13 = rear part behind the tower, cabinet height. Both are fingered into the roof, base beams and back.
+    c2 = add("C2", "ข้างขวา ส่วนหน้า (ผนังร่วมกับเสา)", (W - T, 0, -FR), (W, TH, TZB), 0, -1, 95, "cab")
+    add("C13", "ข้างขวา ส่วนหลัง", (W - T, 0, TZB), (W, HT, ZB), 0, -1, 95, "cab")
     c2.cuts.append(stadium(34, 19, 54, 19, 20))                       # door + load cell wires: under the ledge -> control bay
     c3 = add("C3", "หลังคา", (0, RU, -FR), (W, HT, ZB), 1, -1, 80, "cab")
     for d in doors.values():
@@ -226,7 +228,7 @@ def build():
     mod(e1, W + 134, 50, W + 168, 67, "MOS2")
     mod(e1, W + 8, -14, W + 61, 9, "STM32")
     mod(e1, W + 72, -12, W + 93, 9, "TB6612")                                # TT motor driver
-    mod(e1, W + 108, -14, W + 178, 8, "5V 12V GND")                            # power split (terminal strip / lever connectors)
+    mod(e1, W + 108, -14, W + 178, 8, "5V 12V GND")                            # power split (wires twisted together + insulating tape)
 
     g = 0.1                              # removable panels: snug push fit (kerf is compensated)
     w7 = add("W7", "ฝาหน้าช่อง RPi", (TW0 + g, Y_SH[0] + T + g, -FR), (TW1 - g, Y_SH[1] - g, -FR + T),
@@ -245,19 +247,12 @@ def build():
     w11 = add("W11", "หน้าช่องแสกน", (W - T, Y_SH[2], -FR), (TX1, TH, -FR + T), 2, +1, 50, "tower")
     w11.cuts.append(rrect(TW0 + 12, Y_SH[2] + T + 10, TW1 - 12, Y_SH[2] + T + 58, 6))
 
-    # back panel over the whole tower back: comes off only after both key locks (cam locks) are turned.
-    # Each cam turns into a slot in W5 / W2, so the panel cannot be pulled off; pushing in, it rests on the frame edges.
-    CAM_D = 19.0                                                       # cam lock body hole: measure the real lock first
-    LOCK_Y = (Y_SH[3] - 16, Y_SH[0] + T + 16)
-    w13 = add("W13", "ฝาหลังเสา (ล็อกกุญแจ)", (W, 0, TZB), (TX1, TH, TZB + T), 2, -1, 50, "tower", keep_apart=True)
-    for ly in LOCK_Y:
-        w13.cuts.append(circ(TXC, ly, CAM_D))
+    # back panel over the whole tower back: cj hangs it on his own hinges and fits his own lock (glue / nails / screws).
+    w13 = add("W13", "ฝาหลังเสา (บานพับ + กุญแจของ cj)", (W, 0, TZB), (TX1, TH, TZB + T), 2, -1, 50, "tower", keep_apart=True)
     w13.cuts.append(rect(W + 6, -1, W + 76, 22))                       # cords out to the power strip, over the floor E1
     for i in range(5):
         x = TW1 - 66 + 12 * i
         w13.cuts.append(stadium(x, Y_SH[0] + T + 12, x, Y_SH[1] - 12, 4))   # vents behind the RPi
-    for s_ in (sh[3], sh[0]):
-        s_.cuts.append(rect(TXC - 12, TZB - 15, TXC + 12, TZB - 6))     # the cam turns into this slot
 
     # ---------------- mechanism mounts + load cell spacers ----------------
     for code, k in (("M1", "S"), ("M2", "L")):
@@ -288,7 +283,7 @@ def build():
         r_.cuts.append(circ(kx, 25.5, 12))                              # plunger + spring
     # wire bundle combs: the bundle is threaded through, no ties
     dS, dL = doors["S"], doors["L"]
-    for i, x in enumerate((dS["xa"] + 73, dS["lock"] - 15, dL["xa"] + 45, dL["kick"] - 50, dL["lock"] + 4)):
+    for i, x in enumerate((dS["xa"] + 60, dS["lock"] - 15, dL["xa"] + 45, dL["kick"] - 50, dL["lock"] + 4)):
         pc = add(f"P{i + 1}", "หวีร้อยสาย", (x - T / 2, 6, 54), (x + T / 2, BT, 70), 0, +1, 20, "mech")
         pc.cuts.append(circ(63, RY_, 9))
 
@@ -300,7 +295,7 @@ def build():
 
     dims = dict(W=W, BT=BT, FU=FU, FT=FT, RU=RU, HT=HT, ZB=ZB, TH=TH, TX1=TX1, TZB=TZB, doors=doors,
                 DY0=DY0, DY1=DY1, ZD=ZD, RH=RH, XC=XC, ZC=ZC, Y_SH=Y_SH,
-                TW0=TW0, TW1=TW1, TXC=TXC, RPI=RPI, DX0=DX0, DX1=DX1, LOCK_Y=LOCK_Y)
+                TW0=TW0, TW1=TW1, TXC=TXC, RPI=RPI, DX0=DX0, DX1=DX1)
     return P, dims
 
 
@@ -538,7 +533,7 @@ def free_holes(poly, w, h):
     return out
 
 
-def pack_once(items, order):
+def pack_once(items, order, mode=0):
     sheets = []
 
     def new_sheet():
@@ -557,7 +552,12 @@ def pack_once(items, order):
                 fw, fh = w + GAP, h + GAP
                 for fx, fy, ffw, ffh in sh["free"]:
                     if fw <= ffw + EPS and fh <= ffh + EPS:
-                        sc = (min(ffw - fw, ffh - fh), max(ffw - fw, ffh - fh))
+                        if mode == 0:
+                            sc = (min(ffw - fw, ffh - fh), max(ffw - fw, ffh - fh))   # best short side
+                        elif mode == 1:
+                            sc = (ffw * ffh - fw * fh, min(ffw - fw, ffh - fh))       # best area
+                        else:
+                            sc = (fx, fy)                                             # left first
                         if best is None or sc < best[0]:
                             best = (sc, fx, fy, rot, fw, fh)
             if best:
@@ -592,8 +592,8 @@ def pack(items):
     for _ in range(args.tries):
         orders.append(sorted(keys, key=lambda k: -items[k]["w"] * items[k]["h"] * rnd.uniform(0.6, 1.4)))
     best, best_sc = None, None
-    for o in orders:
-        r = pack_once(items, o)
+    for o, mode in ((o, m) for o in orders for m in (0, 1, 2)):
+        r = pack_once(items, o, mode)
         last = r[-1]["used"]
         fill = max(x + (items[i]["h"] if rot else items[i]["w"]) for i, x, y, rot in last)
         sc = (len(r), fill)
@@ -799,7 +799,7 @@ def parts3d(d):
     part("tb", "TB6612 (ขับมอเตอร์เหลือง 2 ตัว)", zone, "board", [B(W + 72, E, -12, W + 93, E + 8, 9)],
          "ไฟมอเตอร์ 5V จากจุดแยกไฟ ขาคุมต่อ STM32", on="E1")
     part("split", "จุดแยกไฟ 5V / 12V / GND", zone, "dark", [B(W + 108, E, -14, W + 178, E + 12, 8)],
-         "ขั้วต่อสายแบบขันสกรูหรือแบบกดล็อก (ยังไม่มีในตะกร้า) แยกไฟไป servo 2 ตัว, TB6612, STM32 และ MOSFET 2 ตัว "
+         "บิดสายรวมกันแล้วพันเทปพันสายไฟ แยกไฟไป servo 2 ตัว, TB6612, STM32 และ MOSFET 2 ตัว "
          "GND ทุกเส้นรวมกันที่นี่ รวมถึง GND ของสาย UART", on="E1")
 
     rx, rz = d["RPI"]
@@ -829,16 +829,6 @@ def parts3d(d):
          [B(TXC - 25, TH, -FR, TXC + 25, TH + 30, -FR + 30), B(TXC - 25, TH - 15, -FR - 4, TXC + 25, TH + 2, -FR, "printed")],
          "หนีบขอบหน้าของหลังคาเสาด้วยตัวหนีบพิมพ์ 3D (ยังไม่ได้ออกแบบ) สาย USB วิ่งบนหลังคาไปลงรูช่องสาย",
          on="W5", approx=True)
-    tzb = d["TZB"]
-    for i, ly in enumerate(d["LOCK_Y"]):
-        cam = B(TXC - 8, ly - 4, tzb - 12, TXC + 8, Y[3] + T + 4, tzb - 9) if i == 0 else \
-              B(TXC - 8, Y[0] - 4, tzb - 12, TXC + 8, ly + 4, tzb - 9)
-        part(f"lock{i + 1}", "กุญแจล็อกตู้ (cam lock) " + ("บน" if i == 0 else "ล่าง"), "หลังเสา", "metal",
-             [B(TXC - 6.5, ly - 6.5, tzb - 8, TXC + 6.5, ly + 6.5, tzb + T), B(TXC - 11, ly - 11, tzb + T, TXC + 11, ly + 11, tzb + T + 2),
-              cam],
-             "ล็อกตู้แบบไขกุญแจ ตัวล็อกเสียบรู 19 มม. ในฝาหลังเสา W13 ไขแล้วลิ้นเหล็กด้านในหมุนเข้าร่องใน "
-             + ("หลังคาเสา W5" if i == 0 else "ชั้น RPi W2") + " ดึงฝาออกไม่ได้ ลิ้นต้องอยู่ลึกจากผิวในของฝา 6-15 มม. "
-             "ซื้อแบบดอกกุญแจเดียวกันสองตัว วัดตัวจริงก่อนตัดไม้", on="W13", approx=True)
     part("strip", "ปลั๊กพ่วง + อะแดปเตอร์ 3 ตัว", "นอกตู้", "dark",
          [B(W + 102, 0, 260, W + 182, 35, 360), B(W + 112, 35, 270, W + 142, 75, 305, "jack"), B(W + 148, 35, 270, W + 174, 70, 298, "jack"),
           B(W + 112, 35, 315, W + 142, 65, 345, "jack")],
@@ -929,7 +919,7 @@ def write_preview(items, sheets):
             hs, os_ = rings(g)
             d = " ".join(path_d([(x + gx, y + oy) for x, y in r]) for r in os_ + hs)
             out.append(f'<path d="{d}" fill="{colors[I["p"].group]}" fill-rule="evenodd" stroke="#333" stroke-width="0.6"/>')
-            c = g.representative_point() if g.area < 4000 else g.buffer(-8).representative_point()
+            c = g.buffer(-8).representative_point() if g.area >= 4000 and not g.buffer(-8).is_empty else g.representative_point()
             big = min(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1]) > 28
             out.append(f'<text x="{c.x + gx:.1f}" y="{c.y + oy + 5:.1f}" font-size="{13 if big else 9}" '
                        f'text-anchor="middle" fill="#111" font-weight="bold">{I["p"].code}</text>')

@@ -409,12 +409,7 @@ slide("tray lowered onto the cell (before C5 and C3)", tray_names, doors + ["C3"
 slide("W12 slides onto C2 before W1 goes on", ["W12"], ["W1", "W7", "W8"], (-1, 0, 0), 30)
 slide("W7 pushed into its opening from the front", ["W7"], [], (0, 0, 1), 20)
 slide("W8 pushed into its opening from the front", ["W8"], [], (0, 0, 1), 20)
-locks = [p for p in prims if p.part["id"].startswith("lock")]
-slide("W13 back panel put on from behind (locks turned open)", ["W13"], [p.name for p in locks], (0, 0, -1), 30)
-for lk in ("lock1", "lock2"):
-    cam = [p for p in locks if p.part["id"] == lk][-1]
-    h = hits(points(cam) + np.array([0, 0, 4.0]), [plates["W5"], plates["W2"]])
-    report(f"{lk}: locked, pulling the back panel out 4 mm, the cam hits the shelf", bool(h), ", ".join(h))
+slide("W13 back panel put on from behind", ["W13"], [], (0, 0, -1), 30)
 
 print()
 print("ALL OK" if not problems else f"{len(problems)} FAILED: " + "; ".join(problems))
