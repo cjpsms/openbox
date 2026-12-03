@@ -47,6 +47,7 @@ BEARING = (26.0, 10.0, 8.0)               # 6000-2RS: outside, bore, width
 TT_PIN = 11.5                             # TT gearbox: locating pin 11.5 from the shaft, shaft 10 from the gearbox end (cj)
 TOWER_IN_W, TOWER_IN_D = 184, 130         # tower inside width / depth (RPi USB plugs need ~30 mm before the back panel)
 IPAD_W, IPAD_H, IPAD_T = 178.5, 247.6, 6.1
+IPAD_LEG = 12.0                           # iPad stands on 2 legs this tall; the charge plug goes in between them
 IPAD_SCREEN_W, IPAD_SCREEN_H = 157.8, 227.1
 
 
@@ -120,7 +121,7 @@ def build():
     TW0, TW1 = W, W + TOWER_IN_W              # tower inside x
     TX1 = TW1 + T                             # tower outer right
     TZB = -FR + T + TOWER_IN_D                # tower back z
-    Y_SH = [44.0, 100.0, 356.0, 452.0]        # tower shelves (bottom of each); scan bay 90 inside
+    Y_SH = [44.0, 88.0, 356.0, 452.0]        # tower shelves (bottom of each); scan bay 90 inside
     TH = Y_SH[3] + T                          # tower top
 
     # doors: hinge axis (TT motor shaft below, bearing in the roof above), hinge edge 10 mm past the axis
@@ -187,6 +188,19 @@ def build():
         add(rcode, nm.replace("ประตู", "สันหลังประตู"), (x1 - 4.5 - T, FT + 3, ZD - T / 2),
             (x1 - 4.5, RU - 12, ZD + T / 2 + 15), 0, +1, 40, "door")
 
+    # gap covers: fixed strips just behind each door, so the 9 mm slit above the door and the 8 mm
+    # slit under it cannot be reached through (1 mm clear). Behind the door they never meet it when it swings open (outwards).
+    zg0 = ZD + T / 2 + 1.0
+    for i, k in enumerate(("S", "L")):
+        d = doors[k]
+        xa, x1 = d["xa"], d["x1"]
+        nm = "ประตูเล็ก" if k == "S" else "ประตูใหญ่"
+        add(f"F{i + 1}", "แผ่นบังช่องบน" + nm, (xa + 33, RU - 11, zg0), (x1 - 1, HT, zg0 + T), 2, -1, 35, "cab")
+        kx = d["kick"]
+        # left of the solenoid finger: tabs into C6; right of it the servo clamp N sits under C6, so that one is glued on top
+        add(f"F{3 + 2 * i}", "แผ่นบังช่องล่าง" + nm, (xa + 52, LEG, zg0), (kx - 5, DY0 + 2.5, zg0 + T), 2, -1, 35, "cab")
+        add(f"F{4 + 2 * i}", "แผ่นบังช่องล่าง" + nm, (kx + 5, BT, zg0), (x1 - 31, DY0 + 2.5, zg0 + T), 2, -1, 35, "cab")
+
     # ---------------- tray (floats on the load cell) ----------------
     TX0, TX1t, TZ0, TZ1 = T + 3, W - T - 3, 4.0, DIN - 3.0
     RH = 16.0
@@ -207,7 +221,7 @@ def build():
     w1 = add("W1", "ผนังเสาขวา", (TX1 - T, 0, -FR), (TX1, TH, TZB), 0, -1, 90, "tower")
     for i in range(5):
         z = -5 + 12 * i
-        w1.cuts.append(stadium(z, 60, z, 92, 4))                       # vents next to the RPi
+        w1.cuts.append(stadium(z, Y_SH[0] + T + 6, z, Y_SH[1] - 4, 4))                       # vents next to the RPi
     sh = []
     for code, nm, y, hid in (("W2", "ชั้นวาง RPi", Y_SH[0], +1), ("W3", "ชั้นใต้ iPad", Y_SH[1], -1),
                              ("W4", "ชั้นแสกน", Y_SH[2], -1), ("W5", "หลังคาเสา", Y_SH[3], -1)):
@@ -235,15 +249,20 @@ def build():
              2, +1, 50, "tower", keep_apart=True)
     for i in range(7):
         x = TXC - 45 + 15 * i
-        w7.cuts.append(stadium(x, 63, x, 87, 4))
-    w8 = add("W8", "กรอบ iPad (ถอดได้)", (TW0 + g, Y_SH[1] + T + g, -FR), (TW1 - g, Y_SH[2] - g, -FR + T),
+        w7.cuts.append(stadium(x, Y_SH[0] + T + 8, x, Y_SH[1] - 8, 4))
+    w8 = add("W8", "กรอบ iPad", (TW0 + g, Y_SH[1] + T + g, -FR), (TW1 - g, Y_SH[2] - g, -FR + T),
              2, +1, 50, "tower", keep_apart=True)
-    sy0 = Y_SH[1] + T + (IPAD_H - IPAD_SCREEN_H) / 2
+    sy0 = Y_SH[1] + T + IPAD_LEG + (IPAD_H - IPAD_SCREEN_H) / 2
     w8.cuts.append(rrect(TXC - IPAD_SCREEN_W / 2 - 1, sy0 - 1, TXC + IPAD_SCREEN_W / 2 + 1, sy0 + IPAD_SCREEN_H + 1, 4))
-    add("W12", "คานกั้นหลังฝา RPi", (W - T, 90, -FR + T), (TX1, 98, -FR + 2 * T), 2, -1, 40, "tower")   # W7 stop
+    add("W12", "คานกั้นหลังฝา RPi", (W - T, Y_SH[1] - 10, -FR + T), (TX1, Y_SH[1] - 2, -FR + 2 * T), 2, -1, 40, "tower")   # W7 stop
     zr = -FR + T + IPAD_T + 1.5
-    add("W9", "คานกั้นหลัง iPad ล่าง", (W - T, 110, zr), (TX1, 128, zr + T), 2, -1, 40, "tower")
-    add("W10", "คานกั้นหลัง iPad บน", (W - T, 334, zr), (TX1, 352, zr + T), 2, -1, 40, "tower")
+    # bars behind the iPad: 17 high so each end is one plain tab (slot = bar section). Not glued: push a bar out
+    # sideways through W1, open the back panel and the iPad comes out the back.
+    add("W9", "คานกั้นหลัง iPad ล่าง (ถอดได้)", (W - T, 110, zr), (TX1, 127, zr + T), 2, -1, 40, "tower")
+    add("W10", "คานกั้นหลัง iPad บน (ถอดได้)", (W - T, 334, zr), (TX1, 351, zr + T), 2, -1, 40, "tower")
+    for i, x in enumerate((TXC - IPAD_W / 2 + 18, TXC + IPAD_W / 2 - 18)):   # iPad legs, the middle stays free for the plug
+        add(f"W{14 + i}", "ขาวาง iPad", (x - T / 2, Y_SH[1], -FR + T), (x + T / 2, Y_SH[1] + T + IPAD_LEG, -FR + T + 16),
+            0, +1, 30, "tower")
     w11 = add("W11", "หน้าช่องแสกน", (W - T, Y_SH[2], -FR), (TX1, TH, -FR + T), 2, +1, 50, "tower")
     w11.cuts.append(rrect(TW0 + 12, Y_SH[2] + T + 10, TW1 - 12, Y_SH[2] + T + 58, 6))
 
@@ -463,7 +482,7 @@ GLYPH = {
     "T": [[(0, 6), (4, 6)], [(2, 6), (2, 0)]], "W": [[(0, 6), (1, 0), (2, 4), (3, 0), (4, 6)]],
     "M": [[(0, 0), (0, 6), (2, 3), (4, 6), (4, 0)]], "K": [[(0, 0), (0, 6)], [(4, 6), (0, 3), (4, 0)]],
     "^": [[(2, 0), (2, 6)], [(0, 4), (2, 6), (4, 4)]],
-    " ": [], "E": [[(4, 6), (0, 6), (0, 0), (4, 0)], [(0, 3), (3, 3)]], "V":[[(0, 6), (2, 0), (4, 6)]], "N": [[(0, 0), (0, 6), (4, 0), (4, 6)]],
+    " ": [], "F": [[(0, 0), (0, 6), (4, 6)], [(0, 3), (3, 3)]], "E": [[(4, 6), (0, 6), (0, 0), (4, 0)], [(0, 3), (3, 3)]], "V":[[(0, 6), (2, 0), (4, 6)]], "N": [[(0, 0), (0, 6), (4, 0), (4, 6)]],
     "O": [[(1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0)]],
     "S": [[(4, 5), (3, 6), (1, 6), (0, 5), (0, 4), (4, 2), (4, 1), (3, 0), (1, 0), (0, 1)]],
     "P": [[(0, 0), (0, 6), (4, 6), (4, 3), (0, 3)]], "R": [[(0, 0), (0, 6), (4, 6), (4, 3), (0, 3)], [(2, 3), (4, 0)]],
@@ -814,20 +833,23 @@ def parts3d(d):
          "ช่อง USB-C (ไฟ) หันเข้ากลางเสา ขา GPIO อยู่ฝั่งผนัง W1 ใช้ต่อ UART อากาศเข้าทางช่องระบายใน W1, W7 และฝาหลัง W13", on="W2")
     ipx = TXC - IPAD_W / 2
     part("ipad", "iPad (จอ)", "ช่อง iPad", "ipad",
-         [B(ipx, Y[1] + T, -FR + T, ipx + IPAD_W, Y[1] + T + IPAD_H, -FR + T + IPAD_T)],
+         [B(ipx, Y[1] + T + IPAD_LEG, -FR + T, ipx + IPAD_W, Y[1] + T + IPAD_LEG + IPAD_H, -FR + T + IPAD_T)],
          "วางตั้งหลังกรอบ W8 ช่องชาร์จอยู่ด้านล่าง สายลอดร่องใน W3 ลงช่อง RPi ลงรูใน W2 แล้วออกทางร่องสายที่ขอบล่างของฝาหลังเสา ด้านหลังมีคาน W9, W10 กันล้ม",
          on="W3, W8")
     part("cam2", "กล้อง cam2 (จุดสแกน: ฉลากพัสดุ และ QR รับของ)", "ช่องแสกน", "cam",
-         [B(TXC - 16, Y[3] - 22, 30, TXC + 16, Y[3], 50), B(TXC - 6, Y[3] - 18, 24, TXC + 6, Y[3] - 6, 30, "dark")],
-         "ห้อยใต้หลังคาเสา W5 ด้วยสกรูที่รู 10 มม. หันเข้าหน้าต่าง W11 ห่างราว 8 ซม. กล้องจึงต้องโฟกัสใกล้ได้ "
+         [B(TXC - 40, Y[3] - 45, 40, TXC + 40, Y[3], 70), B(TXC - 9, Y[3] - 31, 30, TXC + 9, Y[3] - 13, 40, "dark")],
+         "เว็บแคม USB ที่มีอยู่ (หัวสี่เหลี่ยม ไฟ LED 4 ดวง ขนาดในแบบเป็นค่าประมาณ) ถอดขาคองูออก ห้อยหัวกล้องใต้หลังคาเสา W5 "
+         "(ใช้กาวร้อน เทป หรือสกรูที่รู 10 มม. ตามที่สะดวก) หันเข้าหน้าต่าง W11 ห่างราว 8 ซม. หมุนเลนส์ตั้งโฟกัสใกล้ "
          "ไรเดอร์แปะฉลากพัสดุ ลูกค้าส่องจอมือถือที่มี QR "
          "สาย USB ลงรูช่องสายไป RPi", on="W5", approx=True)
     part("led", "ไฟส่องฉลาก", "ช่องแสกน", "led",
          [B(TW0 + 12, Y[2] + T + 62, -FR + T, TW1 - 12, Y[2] + T + 66, -FR + T + 5)],
          "ไฟ USB ติดหลัง W11 เหนือหน้าต่าง เสียบพอร์ต USB ของ RPi เปิดค้างไว้ตลอด (RPi 4 ปิดทีละพอร์ตไม่ได้)", on="W11", approx=True)
-    part("cam1", "AI CAM (cam1 มองหน้าตู้)", "บนเสา", "cam",
-         [B(TXC - 25, TH, -FR, TXC + 25, TH + 30, -FR + 30), B(TXC - 25, TH - 15, -FR - 4, TXC + 25, TH + 2, -FR, "printed")],
-         "หนีบขอบหน้าของหลังคาเสาด้วยตัวหนีบพิมพ์ 3D (ยังไม่ได้ออกแบบ) สาย USB วิ่งบนหลังคาไปลงรูช่องสาย",
+    part("cam1", "กล้อง cam1 (มองหน้าตู้)", "บนเสา", "cam",
+         [CY(TXC, 40, 45, TH, TH + 10, "dark"), CY(TXC, 40, 4, TH + 10, TH + 200, "dark"),
+          B(TXC - 40, TH + 200, 20, TXC + 40, TH + 245, 50)],
+         "เว็บแคม USB ตัวเดียวกับ cam2 ตั้งบนหลังคาเสาด้วยขาตั้งคองูของมันเอง ดัดคอให้มองหน้าตู้ (ขนาดในแบบเป็นค่าประมาณ) "
+         "สาย USB วิ่งบนหลังคาไปลงรูช่องสาย",
          on="W5", approx=True)
     part("strip", "ปลั๊กพ่วง + อะแดปเตอร์ 3 ตัว", "นอกตู้", "dark",
          [B(W + 102, 0, 260, W + 182, 35, 360), B(W + 112, 35, 270, W + 142, 75, 305, "jack"), B(W + 148, 35, 270, W + 174, 70, 298, "jack"),

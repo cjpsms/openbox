@@ -384,7 +384,7 @@ for i, k in enumerate(("S", "L")):
 for i, k in enumerate(("S", "L")):
     dc = ["D1", "D3"] if k == "S" else ["D2", "D4"]
     n = i + 1
-    skip = [p.name for p in prims if p.part["id"] in (f"br{k}", f"tt{k}", f"ls{k}")] + [f"H{n}", f"G{n}"]
+    skip = [p.name for p in prims if p.part["id"] in (f"br{k}", f"tt{k}", f"ls{k}")] + [f"H{n}", f"G{n}"] + [f"F{n}"]  # top strip goes in after
     # roof is on: door goes in from the front lifted 6 mm, then drops so the hub collar sits in C6
     mv = dc + [f"hub{k}", f"cap{k}", f"catch{k}"]
     down = [PR[f"armU{k}"], PR[f"finger{k}"]]
@@ -403,6 +403,12 @@ for i, k in enumerate(("S", "L")):
           doors + [p.name for p in prims if p.part["id"] == f"so{k}" and p.kind == "metal"], (0, 0, 1), 8)
 for c in ("P1", "P2", "P3", "P4", "P5"):
     slide(f"comb {c} pushed up into C6", [c], doors, (0, 1, 0))
+door_parts = doors + [p.name for p in prims if p.part["id"].startswith("pr")] + \
+    [f"{a}{k}" for a in ("hub", "cap", "catch", "ring", "pin", "armU", "finger") for k in ("S", "L")]
+for c in ("F1", "F2"):
+    slide(f"gap cover {c}: after the doors, door open, pushed up into its roof slot", [c], door_parts, (0, 1, 0), 20)
+for c in ("F3", "F4", "F5", "F6"):
+    slide(f"gap cover {c}: door open, put down onto C6", [c], door_parts, (0, -1, 0), 20)
 tray_names = [s.name for s in plates.values() if s.group == "tray"]
 slide("tray lowered onto the cell (before C5 and C3)", tray_names, doors + ["C3", "C5"] + [p.name for p in prims if p.part["id"].startswith("ls")],
       (0, -1, 0), 60, 2.0)
@@ -410,6 +416,11 @@ slide("W12 slides onto C2 before W1 goes on", ["W12"], ["W1", "W7", "W8"], (-1, 
 slide("W7 pushed into its opening from the front", ["W7"], [], (0, 0, 1), 20)
 slide("W8 pushed into its opening from the front", ["W8"], [], (0, 0, 1), 20)
 slide("W13 back panel put on from behind", ["W13"], [], (0, 0, -1), 30)
+for c in ("W9", "W10"):
+    slide(f"{c} (not glued) pushed out sideways through W1", [c], [], (-1, 0, 0), 200)
+ipad = [p.name for p in prims if p.part["id"] == "ipad"]
+flex = [p.name for p in ALL if getattr(p, "part", None) and p.part.get("kind") == "wire"]
+slide("iPad taken out the back (W9, W10 out, back panel open)", ipad, ["W9", "W10", "W13"] + flex, (0, 0, -1), 140)
 
 print()
 print("ALL OK" if not problems else f"{len(problems)} FAILED: " + "; ".join(problems))
