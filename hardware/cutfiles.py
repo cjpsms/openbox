@@ -21,7 +21,7 @@ import random
 
 import numpy as np
 
-from shapely.geometry import LineString, Point, Polygon, box as sbox
+from shapely.geometry import LineString, MultiPoint, Point, Polygon, box as sbox
 from shapely.ops import transform, unary_union
 
 ap = argparse.ArgumentParser()
@@ -333,16 +333,71 @@ def build():
     hx = W - 100.0                                           # hood centre line (x), over the large box, clear of the bearing
     zf, zb = -FR, -FR + L
     ls = math.hypot((fw - bw) / 2, L)
-    free_piece("V1", "ข้างกล่องสแกน ขวา", [(0, 0), (ls, 0), (ls, bh), (0, fh)], (hx + fw / 2, HT, zf),
-               (-(fw - bw) / 2, 0, L), (0, 1, 0))
-    free_piece("V2", "ข้างกล่องสแกน ซ้าย", [(0, 0), (ls, 0), (ls, fh), (0, bh)], (hx - bw / 2, HT, zb),
-               (-(fw - bw) / 2, 0, -L), (0, 1, 0))
     lt = math.hypot(fh - bh, L)
     d0 = (fw - bw) / 2
-    free_piece("V3", "หลังคากล่องสแกน", [(0, 0), (bw, 0), (bw + d0, lt), (-d0, lt)], (hx - bw / 2, HT + bh, zb),
-               (1, 0, 0), (0, fh - bh, -L))
-    free_piece("V4", "หลังกล่องสแกน (ติดกล้อง)", [(0, 0), (bw, 0), (bw, bh), (0, bh)], (hx - bw / 2, HT, zb),
-               (1, 0, 0), (0, 1, 0), holes=[Point(bw / 2, bh / 2).buffer(12, 32)])
+    frames = {"V1": ((hx + fw / 2, HT, zf), (-d0, 0, L), (0, 1, 0)),
+              "V2": ((hx - bw / 2, HT, zb), (-d0, 0, -L), (0, 1, 0)),
+              "V3": ((hx - bw / 2, HT + bh, zb), (1, 0, 0), (0, fh - bh, -L)),
+              "V4": ((hx - bw / 2, HT, zb), (1, 0, 0), (0, 1, 0))}
+
+    def axes(code):
+        o, u, v = frames[code]
+        u, v = unit(u), unit(v)
+        return np.asarray(o, float), u, v, np.cross(u, v)
+
+    def slot(into, code, tab):
+        """Hole (or edge notch) in `into` for a tab of `code`: the tab's 6 mm prism projected onto `into`'s plane."""
+        o, u, v, w = axes(code)
+        pts = [o + a * u + b * v + c * w for a, b in tab for c in (0, T)]
+        if into == "C3":
+            return MultiPoint([(p_[0], p_[2]) for p_ in pts]).convex_hull
+        o2, u2, v2, _ = axes(into)
+        return MultiPoint([((p_ - o2) @ u2, (p_ - o2) @ v2) for p_ in pts]).convex_hull
+
+    # fingers: V1, V2, V4 tab down through the roof; V1, V2 top edges finger into V3, back ends into V4 (corner notches).
+    # V3-V4 and the front frame V5 are glued.
+    dz = T / (L / ls)                                        # tab length along a side so it passes V4's 6 mm
+    n3 = axes("V3")[3]
+    rise = T / abs(np.array([0, 1, 0]) @ n3)                 # tab height that passes V3's 6 mm, outer face flush
+    rect_ab = lambda a0, b0, a1, b1: [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
+    tabs = {"V1": [], "V2": []}
+    notches = {"V3": [], "V4": []}
+    for code, top0, top1, flip in (("V1", fh, bh, False), ("V2", bh, fh, True)):
+        A = (lambda a: ls - a) if flip else (lambda a: a)   # a measured from the front
+        edge = lambda a, top0=top0, top1=top1: top0 + (top1 - top0) * a / ls
+        for a0, a1 in ((8, 18), (62, 92)):                   # front one clear of the F2 slot in the roof
+            t = rect_ab(min(A(a0), A(a1)), -T, max(A(a0), A(a1)), 0)
+            tabs[code].append(t)
+            c3.cuts.append(slot("C3", code, t))
+        for a0, a1 in ((22, 42), (64, 84)):
+            b0, b1 = A(a0), A(a1)
+            t = [(b0, edge(b0)), (b1, edge(b1)), (b1, edge(b1) + rise), (b0, edge(b0) + rise)]
+            tabs[code].append(t)
+            notches["V3"].append(slot("V3", code, t))
+        e0, e1 = (-dz, 0) if flip else (ls, ls + dz)
+        t = rect_ab(e0, 12, e1, 40)
+        tabs[code].append(t)
+        notches["V4"].append(slot("V4", code, t))
+    v4tab = rect_ab(bw / 2 - 15, -T, bw / 2 + 15, 0)
+    c3.cuts.append(slot("C3", "V4", v4tab))
+
+    def hood_piece(code, name, pts, extra=(), holes=()):
+        o, u, v = frames[code]
+        poly = unary_union([Polygon(pts)] + [Polygon(t) for t in extra])
+        free_piece(code, name, list(poly.exterior.coords)[:-1], o, u, v, holes=list(holes))
+
+    hood_piece("V1", "ข้างกล่องสแกน ขวา", [(0, 0), (ls, 0), (ls, bh), (0, fh)], tabs["V1"])
+    hood_piece("V2", "ข้างกล่องสแกน ซ้าย", [(0, 0), (ls, 0), (ls, fh), (0, bh)], tabs["V2"])
+    hood_piece("V3", "หลังคากล่องสแกน", [(0, 0), (bw, 0), (bw + d0, lt), (-d0, lt)], holes=notches["V3"])
+    hood_piece("V4", "หลังกล่องสแกน (ติดกล้อง)", [(0, 0), (bw, 0), (bw, bh), (0, bh)], [v4tab],
+               holes=notches["V4"] + [Point(bw / 2, bh / 2).buffer(12, 32)])
+    # front frame: glued over the hood's front edges + the roof's front edge, 2.5 mm in front so the clear sheet
+    # goes in between. Opening = the window (inner faces of V1, V2; V3 underside; roof top).
+    ow, gap = 6.0, 2.5
+    fr_w, fr_h = fw + 2 * ow, (HT - RU) + fh + 12
+    free_piece("V5", "กรอบหน้ากล่องสแกน", [(0, 0), (fr_w, 0), (fr_w, fr_h), (0, fr_h)],
+               (hx - fw / 2 - ow, RU, zf - gap - T), (1, 0, 0), (0, 1, 0),
+               holes=[sbox(ow + T, HT - RU, fr_w - ow - T, HT - RU + fh)])
 
     dims = dict(W=W, BT=BT, FU=FU, FT=FT, RU=RU, HT=HT, ZB=ZB, TH=TH, TX1=TX1, TZB=TZB, doors=doors, free=free, hx=hx,
                 DY0=DY0, DY1=DY1, ZD=ZD, RH=RH, XC=XC, ZC=ZC, Y_SH=Y_SH,

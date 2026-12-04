@@ -416,7 +416,7 @@ slide("W12 slides onto C2 before W1 goes on", ["W12"], ["W1", "W7", "W8"], (-1, 
 slide("W7 pushed into its opening from the front", ["W7"], [], (0, 0, 1), 20)
 slide("W8 pushed into its opening from the front", ["W8"], [], (0, 0, 1), 20)
 slide("W13 back panel put on from behind", ["W13"], [], (0, 0, -1), 30)
-# scan hood V1-V4: slanted, glued on the roof, so they are not in the box joint solver; check them on their own
+# scan hood V1-V5: slanted, own hand-made fingers, so they are not in the box joint solver; check them on their own
 hood = {}
 for fp in D["free"]:
     poly = fp["poly"].buffer(-0.3)
@@ -429,8 +429,9 @@ for fp in D["free"]:
 for c, pts in hood.items():
     h = hits(pts, ALL)
     report(f"scan hood {c} clear of every piece and part", not h, ", ".join(h))
-report("scan hood sits on the roof (touches C3 top, not inside it)",
-       abs(min(p_[1] for p_ in np.concatenate([hood["V1"], hood["V2"]])) - (D["HT"] + 0.5)) < 1.0, "")
+for c in ("V1", "V2", "V4"):
+    report(f"scan hood {c}: tabs go through the roof and stop at its underside",
+           abs(hood[c][:, 1].min() - (D["RU"] + 0.5)) < 1.0, f"lowest {hood[c][:, 1].min():.1f}")
 for c in ("W9", "W10"):
     slide(f"{c} (not glued) pushed out sideways through W1", [c], [], (-1, 0, 0), 200)
 ipad = [p.name for p in prims if p.part["id"] == "ipad"]

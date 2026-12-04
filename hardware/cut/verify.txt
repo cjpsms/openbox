@@ -23,7 +23,7 @@ PASS  door D1 locked: pulling it straight out 1.5 mm also hits the arm
 PASS  door D1 locked: lifting it is stopped after 0.8 mm (must be under 1) and the arm still holds it there
 PASS  pin S: glued to the ring, pulling it up from the roof is stopped after 0.8 mm (must be under 1)
 PASS  door D2 (+ hub, cap, catch) swings open to 110 deg with the arm down
-PASS  door D2 locked: with the arm up, the catch hits the arm after 0.2 deg (must be under 3 deg)
+PASS  door D2 locked: with the arm up, the catch hits the arm after 0.3 deg (must be under 3 deg)
 PASS  door D2 locked: pulling it straight out 1.5 mm also hits the arm
 PASS  door D2 locked: lifting it is stopped after 0.8 mm (must be under 1) and the arm still holds it there
 PASS  pin L: glued to the ring, pulling it up from the roof is stopped after 0.8 mm (must be under 1)
@@ -68,12 +68,27 @@ PASS  comb P2 pushed up into C6
 PASS  comb P3 pushed up into C6
 PASS  comb P4 pushed up into C6
 PASS  comb P5 pushed up into C6
+PASS  gap cover F1: after the doors, door open, pushed up into its roof slot
+PASS  gap cover F2: after the doors, door open, pushed up into its roof slot
+PASS  gap cover F3: door open, put down onto C6
+PASS  gap cover F4: door open, put down onto C6
+PASS  gap cover F5: door open, put down onto C6
+PASS  gap cover F6: door open, put down onto C6
 PASS  tray lowered onto the cell (before C5 and C3)
 PASS  W12 slides onto C2 before W1 goes on
 PASS  W7 pushed into its opening from the front
 PASS  W8 pushed into its opening from the front
-PASS  W13 back panel put on from behind (locks turned open)
-PASS  lock1: locked, pulling the back panel out 4 mm, the cam hits the shelf  -- W5
-PASS  lock2: locked, pulling the back panel out 4 mm, the cam hits the shelf  -- W2
+PASS  W13 back panel put on from behind
+PASS  scan hood V1 clear of every piece and part
+PASS  scan hood V2 clear of every piece and part
+PASS  scan hood V3 clear of every piece and part
+PASS  scan hood V4 clear of every piece and part
+PASS  scan hood V5 clear of every piece and part
+PASS  scan hood V1: tabs go through the roof and stop at its underside  -- lowest 274.3
+PASS  scan hood V2: tabs go through the roof and stop at its underside  -- lowest 274.3
+PASS  scan hood V4: tabs go through the roof and stop at its underside  -- lowest 274.3
+PASS  W9 (not glued) pushed out sideways through W1
+PASS  W10 (not glued) pushed out sideways through W1
+PASS  iPad taken out the back (W9, W10 out, back panel open)
 
 ALL OK
