@@ -49,10 +49,6 @@ h1{font-size:clamp(54px,9.2vw,128px);line-height:1.02;letter-spacing:-.025em}
 /* ---------- locker component ---------- */
 .cab{width:290px;background:#fff;border-radius:22px;padding:14px 14px 22px;box-shadow:0 40px 70px -20px rgba(5,10,60,.6),inset 0 -6px 0 rgba(13,18,51,.08);display:grid;gap:12px;position:relative}
 .cab::after{content:"";position:absolute;left:24px;right:24px;bottom:-12px;height:12px;background:var(--ink);border-radius:0 0 10px 10px;opacity:.35;z-index:-1}
-.scan{height:46px;border-radius:12px;background:linear-gradient(180deg,#0A0F2E,#1A2160);display:flex;align-items:center;justify-content:space-between;padding:0 16px;color:#9FAAFF;font-size:12.5px}
-.sled{width:12px;height:12px;border-radius:50%;background:#2A3270;transition:.3s}
-.scan[data-on="1"] .sled{background:var(--sun);box-shadow:0 0 14px 3px var(--sun)}
-.scan[data-on="1"]{box-shadow:inset 0 0 0 2px rgba(255,212,59,.5)}
 .bx{position:relative;perspective:900px;border-radius:12px}
 .bx.big{height:186px}.bx.small{height:108px}
 .cav{position:absolute;inset:0;background:linear-gradient(160deg,#080C28,#141A4A);border-radius:12px;display:grid;place-items:end center;padding-bottom:12px;overflow:hidden}
@@ -122,6 +118,7 @@ section{padding:110px 0}
 @keyframes bounce{40%{transform:translateY(-5px);background:var(--cobalt)}}
 @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.97)}}
 .photo{align-self:flex-end;width:62%;border-radius:15px 15px 5px 15px;background:#fff;padding:9px;position:relative;overflow:hidden;animation:pop .28s both}
+.photo.bot{align-self:flex-start;border-radius:15px 15px 15px 5px}
 .photo .t{font:600 11px var(--display);color:var(--muted);margin-bottom:7px}
 .photo .ln{height:6px;border-radius:3px;background:#D5DBF2;margin:5px 0}
 .photo .ln.s{width:60%}.photo .ln.m2{width:80%}
@@ -233,7 +230,7 @@ footer .row{display:flex;gap:16px;flex-wrap:wrap;margin-top:30px}
       <div class="feat-row"><h3>AI อ่านภาพแทนการกรอกฟอร์ม</h3><p>ลูกค้าแค่ส่งรูป ระบบใช้ Claude vision อ่านบัตรนักเรียน ภาพออเดอร์จากแอปช้อปปิ้ง และป้ายพัสดุ แล้วดึงชื่อกับเลขพัสดุออกมาเอง ไม่ต้องพิมพ์สักตัว</p></div>
       <div class="feat-row"><h3>ตรวจสลิปโอนเงินจริง</h3><p>ค่าเช่าตู้จ่ายด้วยการโอนเงิน ระบบอ่าน QR บนสลิปแล้วเช็กกับ <span class="chip">SlipOK</span> ว่าเป็นสลิปจริง ยอดตรง และไม่เคยถูกใช้ซ้ำ</p></div>
       <div class="feat-row"><h3>ไรเดอร์ต้องผ่านการคัดกรอง</h3><p>ไรเดอร์ลงทะเบียนด้วยชื่อ เบอร์โทรที่ยืนยันผ่าน Telegram และรูปบัตรพนักงาน AI คัดกรองเบื้องต้น แล้วแอดมินอนุมัติอีกชั้นก่อนจะเริ่มส่งของได้</p></div>
-      <div class="feat-row"><h3>กล้องสแกนป้าย แล้วเลือกกล่องให้</h3><p>ไรเดอร์แนบป้ายพัสดุกับกล้องสแกนเนอร์ ระบบอ่านชื่อผู้รับ จับคู่กับการจองด้วยการเทียบชื่อแบบยืดหยุ่น แล้วเปิดกล่องที่ถูกต้องให้ ส่วนกล้องอีกตัวเฝ้าหน้าตู้เป็นหลักฐาน</p></div>
+      <div class="feat-row"><h3>ไรเดอร์ถ่ายป้าย แล้วระบบเลือกกล่องให้</h3><p>ไรเดอร์ถ่ายรูปป้ายพัสดุด้วยมือถือแล้วส่งในบอท ระบบอ่านชื่อผู้รับ จับคู่กับการจองด้วยการเทียบชื่อแบบยืดหยุ่น แล้วเปิดกล่องที่ถูกต้องให้ เมื่อของเข้าตู้ ลูกค้าได้รูปป้ายใบนั้นไปดูด้วย</p></div>
       <div class="feat-row"><h3>ล็อกจริงด้วยไมโครคอนโทรลเลอร์</h3><p>Raspberry Pi สั่ง STM32 ให้ดึงสลักโซลินอยด์ จากนั้นอ่านสวิตช์ประตูกับ load cell เพื่อยืนยันว่าประตูปิดและมีของวางอยู่จริง</p></div>
     </div>
   </div>
@@ -268,11 +265,11 @@ footer .row{display:flex;gap:16px;flex-wrap:wrap;margin-top:30px}
 <section id="arch">
   <div class="wrap">
     <h2 class="sec-title">ทุกอย่างวิ่งผ่านแกนกลางตัวเดียว</h2>
-    <p class="sec-sub">บอททั้งสองตัวเป็นแค่หน้าจอ สมองทั้งหมดอยู่ใน openbox-api ซึ่งคุยกับ AI กล้อง และตัวล็อกอีกที กดแต่ละกล่องเพื่อดูรายละเอียด</p>
+    <p class="sec-sub">บอททั้งสองตัวเป็นแค่หน้าจอ สมองทั้งหมดอยู่ใน openbox-api ซึ่งคุยกับ AI บริการตรวจสลิป และตัวล็อกอีกที กดแต่ละกล่องเพื่อดูรายละเอียด</p>
     <div class="arch">
       <div class="col">
         <button class="node" data-k="cust" aria-pressed="false"><b>บอทลูกค้า</b><span>ลงทะเบียน จอง จ่าย รับของ</span></button>
-        <button class="node" data-k="rid" aria-pressed="false"><b>บอทไรเดอร์</b><span>ลงทะเบียน สแกนป้าย วางของ</span></button>
+        <button class="node" data-k="rid" aria-pressed="false"><b>บอทไรเดอร์</b><span>ลงทะเบียน ส่งรูปป้าย วางของ</span></button>
       </div>
       <div class="col">
         <button class="node core" data-k="api" aria-pressed="true"><b>openbox-api</b><span>FastAPI + SQLite<br>เก็บข้อมูลและตัดสินใจทุกอย่าง</span></button>
@@ -280,12 +277,12 @@ footer .row{display:flex;gap:16px;flex-wrap:wrap;margin-top:30px}
       <div class="col">
         <button class="node" data-k="ai" aria-pressed="false"><b>Claude vision</b><span>อ่านบัตร ออเดอร์ ป้ายพัสดุ</span></button>
         <button class="node" data-k="slip" aria-pressed="false"><b>SlipOK</b><span>ตรวจสลิปโอนเงิน</span></button>
-        <button class="node" data-k="hw" aria-pressed="false"><b>ตู้ล็อกเกอร์</b><span>กล้อง STM32 โซลินอยด์</span></button>
+        <button class="node" data-k="hw" aria-pressed="false"><b>ตู้ล็อกเกอร์</b><span>STM32 โซลินอยด์ load cell</span></button>
       </div>
     </div>
     <div class="detail" id="detail"></div>
     <div class="hw" aria-label="ฮาร์ดแวร์ที่เลือกใช้">
-      <span class="chip">Raspberry Pi</span><span class="chip">STM32F103 Blue Pill</span><span class="chip">โซลินอยด์ JF-0530B x2</span><span class="chip">ลิมิตสวิตช์ x2</span><span class="chip">HX711 + load cell 5 kg x2</span><span class="chip">กล้อง x2</span><span class="chip">แหล่งจ่าย 12 V และ 5 V แยกกัน</span>
+      <span class="chip">Raspberry Pi</span><span class="chip">STM32F103 Blue Pill</span><span class="chip">โซลินอยด์ JF-0530B x2</span><span class="chip">ลิมิตสวิตช์ x2</span><span class="chip">HX711 + load cell 5 kg x2</span><span class="chip">แหล่งจ่าย 12 V และ 5 V แยกกัน</span>
     </div>
   </div>
 </section>
@@ -301,7 +298,7 @@ footer .row{display:flex;gap:16px;flex-wrap:wrap;margin-top:30px}
           <li>บอทลูกค้าและบอทไรเดอร์ ต่อ Telegram จริง</li>
           <li>เรียก Claude vision อ่านบัตร ออเดอร์ และป้ายพัสดุได้จริง</li>
           <li>ตรวจสลิปผ่าน SlipOK จริง รวมถึงเคสที่รูปไม่มี QR</li>
-          <li>กล้องหน้าตู้ตรวจจับการเคลื่อนไหวเพื่อยืนยันว่ามีคนมารับของ</li>
+          <li>ไรเดอร์ส่งรูปป้ายในบอท และรูปส่งต่อถึงเจ้าของ (ทดสอบในตัวจำลอง)</li>
           <li>โปรโตคอล UART ไปหา STM32 และโหมดจำลอง ทำให้รันทั้งเส้นทางได้แม้ยังไม่มีตู้จริง</li>
         </ul>
       </div>
@@ -309,7 +306,6 @@ footer .row{display:flex;gap:16px;flex-wrap:wrap;margin-top:30px}
         <h3>ที่ยังเหลือ</h3>
         <ul>
           <li>เขียนเฟิร์มแวร์ STM32 ให้คุมโซลินอยด์ อ่านลิมิตสวิตช์ และ load cell</li>
-          <li>ต่อกล้องตัวที่สองเพื่อทดสอบสแกนเนอร์ป้ายพัสดุกับของจริง</li>
           <li>ทำหน้าแอดมินสำหรับอนุมัติไรเดอร์ (ตอนนี้เรียกผ่านคำสั่งตรง)</li>
           <li>ย้ายระบบขึ้น Raspberry Pi แล้วประกอบตัวตู้</li>
           <li>แก้บั๊กที่ตรวจพบไว้แล้ว เช่น สถานะกล่องไม่ย้อนกลับเมื่อประตูปิดไม่สนิท</li>
@@ -335,7 +331,6 @@ const $ = (s, r = document) => r.querySelector(s);
 /* ---------- locker ---------- */
 function Locker(root, interactive) {
   root.innerHTML = `<div class="cab">
-    <div class="scan" data-on="0"><span>กล้องสแกนเนอร์</span><span class="sled"></span></div>
     ${[['big', 1], ['small', 2]].map(([c, n], i) => `
     <div class="bx ${c}" data-i="${i}" data-s="free" data-p="0" ${interactive ? 'data-act="1"' : ''}>
       <div class="cav"><div class="parcel"></div></div>
@@ -349,8 +344,7 @@ function Locker(root, interactive) {
       const b = bx(i); b.dataset.s = s; if (p !== undefined) b.dataset.p = p;
       $('.state', b).textContent = names[s];
     },
-    scan(on) { $('.scan', root).dataset.on = on ? 1 : 0 },
-    reset() { api.set(0, 'free', 0); api.set(1, 'free', 0); api.scan(0) }
+    reset() { api.set(0, 'free', 0); api.set(1, 'free', 0) }
   };
   api.reset();
   if (interactive) root.querySelectorAll('.bx').forEach((b, i) => {
@@ -403,13 +397,16 @@ const FLOWS = {
         behind: ['POST /reservations/{id}/pay', 'อ่าน QR บนสลิปส่งให้ SlipOK ตรวจ แล้วเก็บเลขอ้างอิงไว้ กันสลิปใบเดิมถูกใช้ซ้ำ']},
       { name: 'ไรเดอร์วางของ', label: 'ดูตอนไรเดอร์นำของมาวาง', sys: 1, me: [],
         pre: [{ i: 0, s: 'open', p: 0 }, { d: 1700 }, { i: 0, s: 'stored', p: 1 }],
-        bot: [T('ของมาถึงแล้ว<br>ใช้ /pickup เมื่อมาถึงหน้าตู้')],
-        behind: ['telegram_push', 'เมื่อประตูปิดและ load cell รู้ว่ามีของ ระบบส่งข้อความหาลูกค้าเองโดยไม่ต้องรอให้บอทถาม']},
-      { name: 'รับของ', label: 'พิมพ์ /pickup แล้วกดรับของ', me: [T('/pickup')],
-        bot: [T('กล้องเห็นคุณอยู่หน้าตู้แล้ว กำลังปลดล็อกกล่อง 1')],
+        bot: [photo('label'), T('ของมาถึงแล้ว อยู่ในกล่อง 1<br>รูปด้านบนคือป้ายที่ไรเดอร์ถ่ายตอนฝาก มาถึงตู้แล้วใช้ /pickup')],
+        behind: ['telegram_push', 'เมื่อประตูปิดและ load cell รู้ว่ามีของ ระบบส่งรูปป้ายที่ไรเดอร์ถ่ายมาให้ลูกค้าเองโดยไม่ต้องรอให้บอทถาม']},
+      { name: 'รับของ', label: 'พิมพ์ /pickup แล้วกดรับของ', me: [T('/pickup'), T('รับของ')],
+        bot: [T('อยู่หน้าตู้แล้วใช่ไหม<br>กล่องจะเปิดทันทีที่กด')],
+        behind: ['handle_pickup_button', 'บอทถามก่อนทุกครั้ง ถ้ากดรับของจากที่บ้านโดยไม่ตั้งใจ กล่องจะได้ไม่เปิดทิ้งไว้']},
+      { name: 'เปิดกล่อง', label: 'กด อยู่หน้าตู้แล้ว เปิดเลย', me: [T('อยู่หน้าตู้แล้ว เปิดเลย')],
+        bot: [T('กำลังเปิดกล่อง 1 หยิบของแล้วปิดประตูให้สนิท')],
         lk: [{ i: 0, s: 'open', p: 1 }],
         post: [{ d: 2000 }, { i: 0, s: 'free', p: 0 }], after: [T('รับของเรียบร้อย ขอบคุณที่ใช้บริการ')],
-        behind: ['POST /reservations/{id}/pickup-request', 'กล้องหน้าตู้ต้องเห็นว่ามีคนอยู่จริงก่อน ระบบจึงสั่ง STM32 ปลดล็อก']}
+        behind: ['POST /reservations/{id}/open', 'เปิดได้เฉพาะบัญชี Telegram ที่จองไว้ และต้องไม่มีค่าฝากค้าง ระบบสั่ง STM32 เปิด แล้วรอจนประตูปิดและน้ำหนักลด']}
     ]
   },
   rider: {
@@ -431,17 +428,15 @@ const FLOWS = {
         bot: [T('คุณได้รับอนุมัติแล้ว<br>ใช้ /drop เมื่อมาถึงตู้พร้อมพัสดุ')],
         behind: ['POST /riders/{id}/approve', 'คนตัดสินขั้นสุดท้ายเสมอ ตอนนี้เรียกผ่านคำสั่งตรง หน้าแอดมินยังอยู่ในรายการที่จะทำ']},
       { name: 'เริ่มส่งของ', label: 'พิมพ์ /drop', me: [T('/drop')],
-        bot: [T('เปิดกล้องสแกนเนอร์แล้ว<br>แนบป้ายพัสดุกับกระจกค้างไว้สักครู่')],
-        pre: [{ scan: 1 }],
-        behind: ['POST /drop-sessions', 'เริ่มรอบส่งของ กล้องตัวที่สองเปิดไฟและรอจนเห็นภาพที่เปลี่ยนไปแล้วนิ่ง']},
-      { name: 'สแกนป้าย', label: 'แนบป้ายพัสดุที่สแกนเนอร์', me: [photo('label')],
-        pre: [{ d: 900 }, { scan: 0 }],
+        bot: [T('ถ่ายรูปป้ายพัสดุให้เห็นชื่อผู้รับและเลขพัสดุชัด ๆ แล้วส่งมาในแชทนี้ภายใน 5 นาที<br>รูปนี้จะส่งให้เจ้าของพัสดุดูด้วย')],
+        behind: ['POST /drop-sessions', 'เริ่มรอบส่งของ แล้วรอรูปป้ายจากไรเดอร์ 5 นาที']},
+      { name: 'ส่งรูปป้าย', label: 'ถ่ายรูปป้ายพัสดุแล้วส่ง', me: [photo('label')],
         bot: [R('อ่านป้ายพัสดุแล้ว', [['ผู้รับ', 'ส*** ใ***'], ['เลขพัสดุ', 'TH01234XXXX'], ['พบ', '1 รายการที่จองไว้']]), T('ยืนยันวางของลงกล่อง 1')],
-        behind: ['cam2 + Claude vision', 'ภาพป้ายถูกอ่านเป็นข้อความ แล้วเทียบกับรายการจองด้วย difflib ชื่อผู้รับจึงเขียนผิดเล็กน้อยก็ยังจับคู่ได้ และไรเดอร์เห็นแค่ชื่อที่ถูกปิดบังไว้']},
+        behind: ['POST /drop-sessions/{id}/label', 'Claude vision อ่านรูปป้ายเป็นข้อความ แล้วเทียบกับรายการจองด้วย difflib ชื่อผู้รับจึงเขียนผิดเล็กน้อยก็ยังจับคู่ได้ และไรเดอร์เห็นแค่ชื่อที่ถูกปิดบังไว้']},
       { name: 'วางของ', label: 'กด ยืนยัน', me: [T('ยืนยัน')],
         bot: [T('เปิดกล่อง 1 แล้ว วางของและปิดประตูให้สนิท')],
         lk: [{ i: 0, s: 'open', p: 0 }],
-        post: [{ d: 2000 }, { i: 0, s: 'stored', p: 1 }], after: [R('ส่งของสำเร็จ', [['ประตู', 'ปิดสนิท'], ['น้ำหนัก', 'ตรวจพบของ']]), T('ระบบแจ้งลูกค้าให้มารับแล้ว')],
+        post: [{ d: 2000 }, { i: 0, s: 'stored', p: 1 }], after: [R('ส่งของสำเร็จ', [['ประตู', 'ปิดสนิท'], ['น้ำหนัก', 'ตรวจพบของ']]), T('ระบบแจ้งลูกค้าให้มารับแล้ว พร้อมรูปป้ายที่คุณถ่าย')],
         behind: ['POST /drop-sessions/{id}/confirm', 'สั่ง OPEN 1 ไปที่ STM32 แล้วรอเหตุการณ์ประตูปิด และน้ำหนักเปลี่ยน ก่อนจะนับว่าส่งสำเร็จ']}
     ]
   }
@@ -454,7 +449,7 @@ let cur = 'customer', n = 0, token = 0, busy = false;
 
 function bubble(side, m, instant) {
   let el;
-  if (m.t === 'photo') { el = document.createElement('div'); el.className = 'photo'; el.innerHTML = m.h; if (instant) el.style.animation = 'none'; }
+  if (m.t === 'photo') { el = document.createElement('div'); el.className = 'photo' + (side === 'bot' ? ' bot' : ''); el.innerHTML = m.h; if (instant) el.style.animation = 'none'; }
   else {
     el = document.createElement('div');
     el.className = 'm ' + side + (m.t === 'res' ? ' res' : '');
@@ -467,7 +462,7 @@ async function typing(ms) {
   const t = document.createElement('div'); t.className = 'm bot typing'; t.innerHTML = '<i></i><i></i><i></i>';
   chat.appendChild(t); chat.scrollTop = chat.scrollHeight; await sleep(ms); t.remove();
 }
-function applyL(list) { list.forEach(x => { if (x.scan !== undefined) demoLocker.scan(x.scan); else if (x.i !== undefined) demoLocker.set(x.i, x.s, x.p); }); }
+function applyL(list) { list.forEach(x => { if (x.i !== undefined) demoLocker.set(x.i, x.s, x.p); }); }
 async function runL(list, my) {
   for (const x of list) { if (my !== token) return; if (x.d) await sleep(x.d); else applyL([x]); }
 }
@@ -526,10 +521,10 @@ jump(0);
 const DETAIL = {
   api: ['openbox-api', 'โปรแกรมเดียวที่ถือข้อมูลทั้งหมด ทั้งลูกค้า ไรเดอร์ การจอง การจ่ายเงิน และสถานะกล่อง บอทไม่เก็บอะไรเอง จึงเปลี่ยนหน้าจอเป็นเว็บหรือแอปได้ในภายหลังโดยไม่ต้องแตะกฎของระบบ', ['FastAPI', 'SQLite', 'พอร์ต 4002', 'รันบน Raspberry Pi']],
   cust: ['บอทลูกค้า', 'หน้าจอฝั่งผู้รับ คุยผ่าน Telegram ใช้รูปภาพเป็นหลักแทนการกรอกฟอร์ม และรับคำสั่ง /pickup เมื่อมาถึงหน้าตู้', ['python-telegram-bot', 'ส่งรูปบัตร ออเดอร์ สลิป']],
-  rid: ['บอทไรเดอร์', 'หน้าจอฝั่งขนส่ง สมัครด้วยชื่อ เบอร์ที่ยืนยันแล้ว และบัตรพนักงาน เมื่อได้รับอนุมัติจึงใช้ /drop เพื่อเริ่มสแกนป้ายและวางของ', ['python-telegram-bot', 'ต้องผ่านการอนุมัติ']],
+  rid: ['บอทไรเดอร์', 'หน้าจอฝั่งขนส่ง สมัครด้วยชื่อ เบอร์ที่ยืนยันแล้ว และบัตรพนักงาน เมื่อได้รับอนุมัติจึงใช้ /drop แล้วส่งรูปป้ายพัสดุเพื่อวางของ', ['python-telegram-bot', 'ต้องผ่านการอนุมัติ']],
   ai: ['Claude vision', 'อ่านภาพที่หน้าตาไม่เหมือนกันทุกครั้ง เช่น บัตร ภาพออเดอร์จากแต่ละแอป และป้ายพัสดุของแต่ละขนส่ง คำสั่งบังคับให้ตอบเป็น JSON แล้วระบบค่อยนำไปเทียบกับข้อมูลที่มี', ['บัตรนักเรียน', 'บัตรพนักงาน', 'ออเดอร์', 'ป้ายพัสดุ']],
   slip: ['SlipOK', 'บริการตรวจสลิปโอนเงินของไทย อ่านจาก QR มาตรฐานบนสลิป ใช้เฉพาะขั้นจ่ายเงิน เพราะภาพออเดอร์ไม่มี QR มาตรฐานแบบนี้ จึงต้องใช้ AI อ่านภาพแทน', ['ตรวจสลิปจริง', 'กันสลิปซ้ำด้วยเลขอ้างอิง']],
-  hw: ['ตู้ล็อกเกอร์', 'กล้องหน้าตู้เฝ้าดูว่ามีคนอยู่และเก็บเป็นหลักฐาน กล้องสแกนเนอร์อ่านป้ายพัสดุ ส่วน STM32 รับคำสั่งผ่าน UART ไปดึงสลักโซลินอยด์ และรายงานกลับว่าประตูปิดและน้ำหนักเปลี่ยนหรือไม่ ประตูตู้ยังเปิด-ปิดด้วยมือ มอเตอร์ทำหน้าที่ปลดสลักเท่านั้น', ['STM32F103', 'โซลินอยด์ x2', 'HX711', 'กล้อง x2']]
+  hw: ['ตู้ล็อกเกอร์', 'STM32 รับคำสั่งผ่าน UART ไปดึงสลักโซลินอยด์ และรายงานกลับว่าประตูปิดและน้ำหนักเปลี่ยนหรือไม่ ประตูตู้ยังเปิด-ปิดด้วยมือ มอเตอร์ทำหน้าที่ปลดสลักเท่านั้น', ['STM32F103', 'โซลินอยด์ x2', 'HX711']]
 };
 function showDetail(k) {
   const d = DETAIL[k];
