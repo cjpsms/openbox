@@ -635,7 +635,7 @@ def path_d(pts):
     return "M" + " L".join(f"{x:.3f},{y:.3f}" for x, y in pts[:-1]) + " Z"
 
 
-def write_dxf(path, closed, opened):
+def write_dxf(path, closed, opened, filled=()):
     o = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "9", "$INSUNITS", "70", "4", "0", "ENDSEC",
          "0", "SECTION", "2", "ENTITIES"]
 
@@ -649,6 +649,8 @@ def write_dxf(path, closed, opened):
         poly(pts, "CUT", 1, True)
     for pts in opened:
         poly(pts, "MARK", 5, False)
+    for pts in filled:                     # letter outlines: engrave as a filled area (even-odd)
+        poly(pts, "FILL", 7, True)
     o.extend(["0", "ENDSEC", "0", "EOF"])
     open(path, "w").write("\n".join(o) + "\n")
 
@@ -688,10 +690,23 @@ def main():
         holes = free_holes(gs, w, h)
         items.append(dict(p=p, poly=poly, g=gs, marks=marks, w=w, h=h, holes=holes,
                           holes_rot=[(h - (hy + hh), hx, hh, hw) for hx, hy, hw, hh in holes], area=poly.area, mass=poly.area * T * DENSITY))
+    # signs from the leftover wood (signs.py): cut outline, fill-engraved letters (layer FILL), engraved lines
+    import signs
+    for code, name, outline, fill, lines in signs.signs({1: (LW, DIN, H), 2: (SW, DIN, H)}):
+        p = type("Sign", (), dict(code=code, name=name, group="sign", engrave=[]))()
+        g = outline.buffer(args.kerf / 2, join_style=2, mitre_limit=10) if args.kerf else outline
+        x0, y0, x1, y1 = g.bounds
+        flip = lambda a, b, x0=x0, y1=y1: (np.asarray(a) - x0, y1 - np.asarray(b))   # readable from the laser side
+        gs = transform(flip, g)
+        w, h = x1 - x0, y1 - y0
+        holes = free_holes(gs, w, h)
+        items.append(dict(p=p, poly=outline, g=gs, marks=[transform(flip, m) for m in lines], fills=transform(flip, fill),
+                          w=w, h=h, holes=holes, holes_rot=[(h - (hy + hh), hx, hh, hw) for hx, hy, hw, hh in holes],
+                          area=outline.area, mass=outline.area * T * DENSITY))
     sheets = pack(items)
 
     for si, sh in enumerate(sheets):
-        closed_h, closed_o, opened = [], [], []
+        closed_h, closed_o, opened, filled = [], [], [], []
         for it, x, y, rot in sh["used"]:
             I = items[it]
             if rot:
@@ -699,6 +714,9 @@ def main():
             else:
                 f = lambda a, b, x=x, y=y: (x + np.asarray(a), y + np.asarray(b))
             I["placed"] = (si, transform(f, I["g"]), [transform(f, m) for m in I["marks"]])
+            if "fills" in I:
+                fh, fo = rings(transform(f, I["fills"]))
+                filled += fo + fh
             hs, os_ = rings(I["placed"][1])
             closed_h += hs
             closed_o += os_
@@ -711,9 +729,12 @@ def main():
         svg += [f'<path d="{path_d(r)}"/>' for r in closed_o]
         svg += ['</g>', '<g id="engrave-codes" fill="none" stroke="#0000ff" stroke-width="0.1">']
         svg += ['<path d="M' + " L".join(f"{a:.3f},{b:.3f}" for a, b in m) + '"/>' for m in opened]
+        svg += ['</g>', '<g id="engrave-fill" fill="#000000" fill-rule="evenodd" stroke="none">']
+        if filled:
+            svg.append(f'<path d="{" ".join(path_d(r) for r in filled)}"/>')
         svg += ['</g>', '</svg>']
         open(f"{args.out}/sheet{si + 1}.svg", "w").write("\n".join(svg) + "\n")
-        write_dxf(f"{args.out}/sheet{si + 1}.dxf", closed_h + closed_o, opened)
+        write_dxf(f"{args.out}/sheet{si + 1}.dxf", closed_h + closed_o, opened, filled)
 
     write_preview(items, sheets)
     write_assembly(P, dims)
@@ -935,7 +956,8 @@ def write_preview(items, sheets):
     hgt = len(sheets) * (SHEET_H + gx) + 60
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{SHEET_W + 2 * gx:g}" height="{hgt:g}" '
            f'font-family="Noto Sans Thai, sans-serif"><rect width="100%" height="100%" fill="#fff"/>']
-    colors = {"cab": "#f3e6cf", "door": "#d9e7f5", "tray": "#e3f1dc", "tower": "#f1e0ef", "mech": "#fde9c9", "test": "#ddd"}
+    colors = {"cab": "#f3e6cf", "door": "#d9e7f5", "tray": "#e3f1dc", "tower": "#f1e0ef", "mech": "#fde9c9", "test": "#ddd",
+              "sign": "#fff6d6"}
     for si in range(len(sheets)):
         oy = 40 + si * (SHEET_H + gx)
         out.append(f'<text x="{gx}" y="{oy - 10}" font-size="18" fill="#222">แผ่นที่ {si + 1}  (ไม้ 6 มม. 600 x 1200)</text>')
