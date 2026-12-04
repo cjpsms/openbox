@@ -20,7 +20,7 @@ async function post(url, body) {
   return data;
 }
 
-let S = { fw: null, db: {}, chats: {}, log: [], scanner: {}, autoplay: {} };
+let S = { fw: null, db: {}, chats: {}, log: [], autoplay: {} };
 let chatVersion = -1;
 
 // =============================================================== chats
@@ -31,6 +31,8 @@ const PHOTO_FIELDS = {
   slip: { title: 'รูปสลิป', pass: 'SlipOK ผ่าน', fields: [['amount', 'ยอดเงิน (บาท)', '35'], ['ref', 'เลขอ้างอิงสลิป', '']] },
   rider_card: { title: 'รูปบัตรพนักงาน', pass: 'อ่านบัตรออก', fields: [['name', 'ชื่อในบัตร', 'ไรเดอร์ทดสอบ'],
     ['company', 'บริษัท', 'Kerry Express'], ['employee_id', 'รหัสพนักงาน', 'K1234']] },
+  label: { title: 'รูปฉลากพัสดุ', pass: 'อ่านฉลากออก', fields: [['recipient_name', 'ชื่อผู้รับ', ''], ['phone_last4', 'เบอร์ 4 ตัวท้าย', ''],
+    ['tracking_no', 'เลขพัสดุ', ''], ['carrier', 'ขนส่ง', 'Kerry Express']] },
   other: { title: 'รูปอื่น (ไม่ใช่สิ่งที่บอทขอ)', pass: null, fields: [] },
 };
 
@@ -40,6 +42,11 @@ function photoDefaults(kind) {
     d.ref = 'SIM' + Date.now().toString().slice(-8);
     const due = (S.db.reservations || []).find(r => r.status === 'AWAITING_PAYMENT');
     if (due) d.amount = String(due.amount_due_thb);
+  }
+  if (kind === 'label') {
+    // the label of the newest order still waiting for a rider
+    const r = (S.db.reservations || []).find(x => x.status === 'WAITING_DROP');
+    if (r) { d.recipient_name = r.recipient_name || ''; d.tracking_no = r.tracking_no || ''; d.phone_last4 = r.phone_last4 || ''; }
   }
   return d;
 }
@@ -123,7 +130,7 @@ function renderChat(key) {
     if (m.file_id) {
       const fromBot = m.from === 'bot';
       li.append(el('img', { class: 'photo', src: `/sim/photo/${key}/${m.file_id}`, width: 150, height: fromBot ? 150 : 113,
-        alt: fromBot ? 'QR รับของ' : PHOTO_FIELDS[m.photo?.sim]?.title || 'รูป', onload: () => { if (atBottom) toBottom(); } }));
+        alt: fromBot ? 'รูปฉลากจากไรเดอร์' : PHOTO_FIELDS[m.photo?.sim]?.title || 'รูป', onload: () => { if (atBottom) toBottom(); } }));
       if (m.photo && m.photo.sim !== 'other') li.append(el('span', { class: 'tag' + (m.photo.ok ? '' : ' no'), text: m.photo.ok ? 'ตั้งให้ผ่าน' : 'ตั้งให้ไม่ผ่าน' }));
     }
     if (m.contact) li.append(document.createTextNode('แชร์เบอร์โทร ' + m.contact.phone_number));
@@ -211,7 +218,7 @@ function renderDoors() {
   }
 }
 
-// =============================================================== scan point, clock, admin
+// =============================================================== clock, admin
 function setupPanels() {
   for (const b of document.querySelectorAll('[data-hours], [data-reset]')) {
     b.addEventListener('click', async () => {
@@ -226,28 +233,6 @@ function setupPanels() {
       catch (e) { $('#force-msg').textContent = e.message; }
     });
   }
-  const qr = which => async () => {
-    $('#scan-msg').textContent = '';
-    try { await post('/sim/scanner/qr', { which }); } catch (e) { $('#scan-msg').textContent = e.message; }
-  };
-  $('#qr-latest').addEventListener('click', qr('latest'));
-  $('#qr-fake').addEventListener('click', qr('fake'));
-  const form = $('#label-form');
-  $('#label-fill').addEventListener('click', () => {
-    const r = (S.db.reservations || []).find(x => x.status === 'WAITING_DROP') || (S.db.reservations || [])[0];
-    $('#scan-msg').textContent = r ? '' : 'ยังไม่มีออเดอร์ในระบบ ให้ลูกค้าจองก่อน';
-    if (!r) return;
-    form.recipient_name.value = r.recipient_name || '';
-    form.tracking_no.value = r.tracking_no || '';
-    form.phone_last4.value = r.phone_last4 || '';
-  });
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const fd = new FormData(form), desc = { ok: fd.get('ok') === '1' };
-    for (const k of ['recipient_name', 'phone_last4', 'tracking_no', 'carrier']) desc[k] = (fd.get(k) || '').trim();
-    $('#scan-msg').textContent = '';
-    try { await post('/sim/scanner/label', desc); } catch (err) { $('#scan-msg').textContent = err.message; }
-  });
   $('#b-reset').addEventListener('click', async () => {
     const b = $('#b-reset'); b.disabled = true; setSys('กำลังเริ่มใหม่ทั้งระบบ...', '');
     try { await post('/sim/reset'); } catch (e) { setSys('เริ่มใหม่ไม่สำเร็จ: ' + e.message, 'bad'); }
@@ -260,14 +245,6 @@ function setupPanels() {
 }
 
 function renderPanels(full) {
-  const sc = S.scanner || {};
-  $('#scanner').classList.toggle('armed', !!sc.mode);
-  $('#label-send').disabled = sc.mode !== 'drop';
-  $('#qr-latest').disabled = $('#qr-fake').disabled = sc.mode !== 'pickup';
-  const LAST = { refused: 'QR ล่าสุดใช้ไม่ได้ กล่องไม่เปิด', unread: 'อ่าน QR ล่าสุดไม่ออก', ok: 'QR ล่าสุดถูกต้อง เปิดกล่องแล้ว' };
-  $('#scan-state').textContent = sc.mode === 'drop' ? `โหมดส่งของ: รอฉลากพัสดุ เหลือ ${sc.left} วินาที`
-    : sc.mode === 'pickup' ? `โหมดรับของ: รอ QR เหลือ ${sc.left} วินาที` + (sc.last && sc.last !== 'ok' ? ` (${LAST[sc.last]})` : '')
-    : 'ปิดอยู่ (ไรเดอร์ส่ง /drop หรือลูกค้ากดรับของ ถึงจะเปิด)' + (sc.last === 'ok' ? ` ${LAST.ok}` : '');
   const h = S.clock_hours || 0;
   $('#clock-state').textContent = h ? `เลื่อนไปแล้ว +${h.toFixed(0)} ชม. จากเวลาจริง` : 'เวลาจริง';
   if (S.door_max) $('#door-rule').textContent = `ประตูที่เปิดค้างเกิน ${S.door_max} วินาที มอเตอร์จะปิดและล็อกเอง (ตัวจำลองย่อเวลา ของจริง 10 นาที)`;
@@ -304,7 +281,7 @@ function renderPanels(full) {
   }
   renderTables();
 }
-const WHO = { system: 'ระบบ', customer: 'ลูกค้า', rider: 'ไรเดอร์', cabinet: 'ตู้', scanner: 'จุดสแกน', admin: 'แอดมิน', ai: 'แทน AI',
+const WHO = { system: 'ระบบ', customer: 'ลูกค้า', rider: 'ไรเดอร์', cabinet: 'ตู้', admin: 'แอดมิน', ai: 'แทน AI',
   telegram: 'Telegram', clock: 'เวลา' };
 const thTime = iso => iso ? new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
@@ -321,8 +298,7 @@ function renderTables() {
     table('กล่อง', db.boxes, [['label', 'กล่อง'], ['size', 'ขนาด'], ['status', 'สถานะ']]),
     table('การจอง', db.reservations, [['id', 'id'], ['customer', 'ลูกค้า'], ['box_size', 'ขนาด'], ['status', 'สถานะ'],
       ['recipient_name', 'ผู้รับ'], ['tracking_no', 'เลขพัสดุ'], ['amount_due_thb', 'ค่าเช่า'],
-      ['paid_until', 'ฝากได้ถึง', v => thTime(v)],
-      ['has_qr', 'QR รับของ', (v, r) => !v ? '' : r.pickup_code_used_at ? 'ใช้แล้ว' : 'ใช้ได้']]),
+      ['paid_until', 'ฝากได้ถึง', v => thTime(v)], ['picked_up_at', 'รับของเมื่อ', v => thTime(v)]]),
     table('รอบฝากของของไรเดอร์', db.drops, [['id', 'id'], ['status', 'สถานะ'], ['reservation_id', 'การจอง'], ['note', 'หมายเหตุ']]),
     table('เหตุการณ์ล่าสุด', (db.events || []).slice(0, 10), [['ts', 'เวลา'], ['kind', 'เหตุการณ์'], ['detail_json', 'รายละเอียด']]),
   );
@@ -360,11 +336,7 @@ function renderIpad() {
       el('b', { text: `${b.label} ${b.size === 'large' ? 'ใหญ่' : 'เล็ก'}` }),
       el('p', { class: 'big', text: t }), el('p', { class: 'hint', text: open ? 'ประตูเปิดอยู่' : sub })));
   }
-  const kids = [head, grid];
-  const mode = S.scanner?.mode;
-  if (mode === 'drop') kids.push(el('div', { class: 'ip-scan', text: `วางฉลากพัสดุใต้กล้องที่จุดสแกน (เหลือ ${S.scanner.left} วินาที)` }));
-  else if (mode === 'pickup') kids.push(el('div', { class: 'ip-scan', text: `ส่อง QR รับของที่จุดสแกน (เหลือ ${Math.ceil(S.scanner.left / 60)} นาที)` }));
-  scr.replaceChildren(...kids);
+  scr.replaceChildren(head, grid);
 }
 
 function setSys(text, cls) { const s = $('#sysline'); s.textContent = text; s.className = 'sysline ' + (cls || ''); }
@@ -450,7 +422,7 @@ function buildCabinet(THREE, OrbitControls) {
     const c = axis(p.pq[0]), d = axis(p.pq[1]), n = axis(p.n);
     const m = new THREE.Matrix4().set(c[0], d[0], n[0], n[0] * p.lo, c[1], d[1], n[1], n[1] * p.lo,
                                       c[2], d[2], n[2], n[2] * p.lo, 0, 0, 0, 1);
-    if (p.mat) m.set(...p.mat.slice(0, 8), ...p.mat.slice(8).map(v => -v), 0, 0, 0, 1);   // slanted piece (scan hood): its own axes, z flipped like axis()
+    if (p.mat) m.set(...p.mat.slice(0, 8), ...p.mat.slice(8).map(v => -v), 0, 0, 0, 1);   // free piece with its own axes, z flipped like axis()
     g.applyMatrix4(m);
     if (m.determinant() < 0) flipWinding(g);
     return g;
@@ -510,7 +482,7 @@ function buildCabinet(THREE, OrbitControls) {
 
   // moving bits: servo arm (prims 3,4 of sv*), solenoid rod + finger (prims 1,3,4 of so*), switch lever (prim 2 of ls*)
   const ARM_X = { S: M.doors.D1.lock, L: M.doors.D2.lock };
-  const arms = {}, sols = {}, levers = {}, ledMat = parts.led.meshes[0].material;
+  const arms = {}, sols = {}, levers = {};
   for (const k of ['S', 'L']) {
     const arm = new THREE.Group(); arm.position.copy(V(ARM_X[k], 22.9, 0)); scene.add(arm);
     for (const i of [3, 4]) { const m = parts['sv' + k].meshes[i]; m.position.sub(arm.position); arm.add(m); }
@@ -592,7 +564,6 @@ function buildCabinet(THREE, OrbitControls) {
         levers[k].m.position.y = levers[k].y + (d.switch ? 0 : 2.5);
         syncParcels(k, target.parcels[k]);
       }
-      ledMat.emissiveIntensity = S.scanner?.mode ? 1.4 : 0.2;
     }
     controls.update();
     renderer.render(scene, camera);

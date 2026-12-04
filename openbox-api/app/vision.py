@@ -94,7 +94,7 @@ PARCEL_LABEL_PROMPT = """\
 Look at the image at this exact path: {image_path}
 
 It should be a photo of a shipping/parcel label (the sticker on a
-package), photographed close-up against a scanner window. Extract
+package), taken by the rider with a phone camera. Extract
 whatever fields you can read from the label:
 - recipient_name: the "to" / ผู้รับ name on the label
 - phone_last4: the last 4 digits of the recipient's phone number, if a

@@ -15,10 +15,12 @@ Flow:
        cj approves manually (POST /riders/{tg_user_id}/approve, e.g. via
        curl) after eyeballing the card. Once approved, openbox-api pushes
        a Telegram message to the rider itself.
-    2. Drop-off: an APPROVED rider sends /drop (or the "📦 ส่งของ" text) to
-       arm the scanner, then presses the parcel label against it. The bot
-       polls the drop session until Claude vision has matched it to a
-       customer's reservation, then the rider confirms and the box opens.
+    2. Drop-off: an APPROVED rider sends /drop (or the "📦 ส่งของ" text),
+       then a phone photo of the parcel label in this chat (no scan point
+       since 2026-12-04). The bot polls the drop session until Claude vision
+       has matched it to a customer's reservation, then the rider confirms
+       and the box opens. The api sends the label photo to the customer
+       once the parcel is in.
 
 No token is hardcoded. It is read from ../.env (see ../.env.example for
 the expected key, COURIER_BOT_TOKEN) - shared with the other openbox
@@ -214,7 +216,7 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Employee-card photo -> Claude vision pre-screen (via the api)."""
+    """Approved rider after /drop: the parcel label. Anyone else: employee-card photo -> Claude vision pre-screen."""
     if update.message is None or update.effective_user is None:
         return
     user_id = update.effective_user.id
@@ -223,7 +225,11 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await update.message.reply_text("กรุณาลงทะเบียนก่อน พิมพ์ชื่อ-นามสกุลของคุณส่งมา")
         return
     if rider["status"] == "APPROVED":
-        await update.message.reply_text("บัญชีของคุณอนุมัติแล้ว ไม่ต้องส่งรูปบัตรอีก พิมพ์ /drop เพื่อส่งของ")
+        session_id = context.user_data.pop("drop_session", None)
+        if session_id is None:
+            await update.message.reply_text("พิมพ์ /drop ก่อน แล้วค่อยส่งรูปฉลากพัสดุ")
+            return
+        await _send_label(update, session_id, user_id)
         return
 
     status = await update.message.reply_text("⏳ กำลังตรวจสอบบัตร...")
@@ -262,10 +268,28 @@ async def handle_drop_start(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text(f"⚠️ เริ่มส่งของไม่สำเร็จ: {e.detail}")
         return
 
-    status = await update.message.reply_text(
-        "🔦 สแกนเนอร์พร้อมแล้ว กรุณานำฉลากพัสดุไปแปะที่สแกนเนอร์"
+    context.user_data["drop_session"] = session["id"]
+    minutes = max(1, round(session.get("ttl_seconds", 300) / 60))
+    await update.message.reply_text(
+        "ถ่ายรูปฉลากพัสดุให้เห็นชื่อผู้รับและเลขพัสดุชัดๆ แล้วส่งมาในแชทนี้ "
+        f"ภายใน {minutes} นาที\nรูปนี้จะส่งให้เจ้าของพัสดุดูด้วยตอนของเข้าตู้แล้ว"
     )
-    asyncio.create_task(_poll_drop_session(status, session["id"], user_id))
+
+
+async def _send_label(update: Update, session_id: int, user_id: int) -> None:
+    status = await update.message.reply_text("⏳ กำลังอ่านฉลาก...")
+    tg_file = await update.message.photo[-1].get_file()
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        image_path = str(Path(tmp_dir) / "label.jpg")
+        await tg_file.download_to_drive(image_path)
+        try:
+            await api_client.send_label_photo(session_id, user_id, image_path)
+        except api_client.ApiError as e:
+            await edit_text_safe(status, f"⚠️ ส่งรูปฉลากไม่สำเร็จ: {e.detail}")
+            return
+    asyncio.create_task(_poll_drop_session(status, session_id, user_id))
 
 
 async def _poll_drop_session(status_message, session_id: int, rider_tg_id: int) -> None:
@@ -279,7 +303,7 @@ async def _poll_drop_session(status_message, session_id: int, rider_tg_id: int) 
             continue
 
         state = session["status"]
-        if state == "OPEN":
+        if state in ("OPEN", "READING"):
             continue
         if state == "MATCHED":
             reservation = await api_client.get_reservation(session["reservation_id"])
@@ -305,10 +329,10 @@ async def _poll_drop_session(status_message, session_id: int, rider_tg_id: int) 
             await status_message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(buttons))
             return
         if state == "NO_MATCH":
-            await edit_text_safe(status_message, "⚠️ ไม่พบออเดอร์ที่ตรงกับพัสดุนี้ กรุณาตรวจสอบอีกครั้งหรือติดต่อแอดมิน")
+            await edit_text_safe(status_message, "⚠️ ไม่พบออเดอร์ที่ตรงกับฉลากนี้ ถ่ายใหม่ให้เห็นชื่อผู้รับชัดๆ แล้ว /drop อีกครั้ง หรือติดต่อแอดมิน")
             return
         if state == "EXPIRED":
-            await edit_text_safe(status_message, "⌛ หมดเวลา ไม่พบพัสดุมาแปะที่สแกนเนอร์")
+            await edit_text_safe(status_message, "⌛ หมดเวลาส่งรูปฉลาก กรุณาลอง /drop ใหม่อีกครั้ง")
             return
         if state == "ERROR":
             await edit_text_safe(status_message, f"⚠️ เกิดข้อผิดพลาด: {session.get('note') or 'ไม่ทราบสาเหตุ'}")

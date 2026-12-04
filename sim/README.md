@@ -7,7 +7,7 @@ Runs the whole openbox system on one laptop with no hardware, no Telegram and no
 - a simulated STM32 on a pseudo-terminal, so the api's real serial code is used (`firmware.py`)
 - the cabinet in 3D from `hardware/cut/model-data.js`, with a slider to make the wood see-through
 - no AI and no SlipOK: each photo carries the answer chosen when it is sent (pass or fail)
-- the scan point: drop mode takes a label, pickup mode takes the QR from the customer chat (or a fake one)
+- no scan point (removed 2026-12-04): the rider sends the label photo in the rider chat, the customer opens the box from the customer chat
 - a clock you can move forward to try the storage fee and the unpaid-box release
 - an admin force-open button
 

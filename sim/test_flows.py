@@ -121,14 +121,6 @@ class Sim:
         self.pause()
         return self._post(f"/sim/cabinet/{k}/{action}", {"grams": grams} if grams else {})
 
-    def label(self, **desc):
-        self.pause()
-        return self._post("/sim/scanner/label", desc)
-
-    def qr(self, which: str = "latest"):
-        self.pause()
-        return self._post("/sim/scanner/qr", {"which": which})
-
     def clock(self, add_hours: float):
         return self._post("/sim/clock", {"add_hours": add_hours})
 
@@ -234,23 +226,19 @@ def to_waiting_drop(sim: Sim, size="large") -> dict:
     return sim.wait(lambda st: (x := res(st, r["id"])) and x["status"] == "WAITING_DROP" and x, "reservation WAITING_DROP")
 
 
-def scan_mode(mode):
-    return lambda st: st["scanner"]["armed"] and st["scanner"]["mode"] == mode
-
-
 def bot_photo(sim: Sim, chat: str, after: int, timeout: float = 15.0) -> dict:
     return sim.wait(lambda st: next((m for m in st["chats"][chat]["messages"]
                                      if m["from"] == "bot" and m["id"] > after and m.get("file_id")), None),
                     f"{chat} bot sends a photo", timeout)
 
 
-def get_qr(sim: Sim) -> int:
-    """/pickup -> รับของ -> QR photo, scan point in pickup mode. Returns the last message id before."""
+def open_pickup(sim: Sim, k: str = "L") -> int:
+    """/pickup -> รับของ -> "อยู่หน้าตู้แล้ว เปิดเลย" -> the door opens. Returns the last message id before."""
     a = sim.last_id("customer")
     sim.text("customer", "/pickup")
     sim.press("customer", "pickup_", a)
-    bot_photo(sim, "customer", a)
-    sim.wait(scan_mode("pickup"), "scan point in pickup mode")
+    sim.press("customer", "pickopen_", a)
+    sim.wait(lambda st: door(st, k)["angle"] >= 85, f"door {k} open for pickup", 10)
     return a
 
 
@@ -268,11 +256,18 @@ def serial_has(st, line: str) -> bool:
     return any(x["dir"] == "rx" and x["line"] == line for x in st["fw"]["serial"])
 
 
-def drop_until_open(sim: Sim, r: dict, k: str):
+def send_label(sim: Sim, **desc) -> int:
+    """/drop, wait for the bot to ask for the label, send the label photo. Returns the id before /drop."""
     a = sim.last_id("rider")
     sim.text("rider", "/drop")
-    sim.wait(scan_mode("drop"), "scan point in drop mode")
-    sim.label(ok=True, recipient_name=r["recipient_name"], tracking_no=r["tracking_no"], phone_last4="", carrier="Kerry Express")
+    sim.bot_said("rider", a, "ถ่ายรูปฉลาก", 10)
+    sim.photo("rider", sim="label", **desc)
+    return a
+
+
+def drop_until_open(sim: Sim, r: dict, k: str):
+    a = send_label(sim, ok=True, recipient_name=r["recipient_name"], tracking_no=r["tracking_no"], phone_last4="",
+                   carrier="Kerry Express")
     sim.press("rider", "dropconfirm_", a, timeout=20)
     sim.wait(lambda st: door(st, k)["angle"] >= 85, f"door {k} fully open", 10)
 
@@ -292,7 +287,7 @@ def s_happy(sim: Sim):
     check("ก่อนส่งของ ประตูทั้งสองล็อกอยู่", door(st, "S")["locked"] and door(st, "L")["locked"])
     drop_until_open(sim, r, "L")
     st = sim.state()
-    check("จับคู่ฉลากกับออเดอร์ได้ แล้วเปิดประตูใหญ่ (box-1)", door(st, "L")["angle"] >= 85 and door(st, "S")["locked"])
+    check("ไรเดอร์ส่งรูปฉลากในบอท จับคู่กับออเดอร์ได้ แล้วเปิดประตูใหญ่ (box-1)", door(st, "L")["angle"] >= 85 and door(st, "S")["locked"])
     check("api ส่ง OPEN 1 ไปที่ STM32", any(x["dir"] == "rx" and x["line"] == "OPEN 1" for x in st["fw"]["serial"]))
     check("กล่อง box-1 เป็น OPEN_FOR_DROP", box(st, "box-1")["status"] == "OPEN_FOR_DROP", box(st, "box-1")["status"])
     a = sim.last_id("customer")
@@ -300,19 +295,23 @@ def s_happy(sim: Sim):
     sim.cab("L", "shut")
     sim.wait(lambda st: door(st, "L")["locked"], "door L locked again", 10)
     check("ดันประตูปิดแล้ว servo ล็อกกลับ", True)
-    m = sim.bot_said("customer", a, "ของถึงแล้ว", 20)
-    check("แจ้งลูกค้าว่าฝากฟรีถึงเมื่อไหร่ และค่าฝากต่อวัน", "ฝากฟรีถึง" in m["text"] and "วันละ 5 บาท" in m["text"], m["text"])
+    m = bot_photo(sim, "customer", a, 20)
+    cap = m.get("caption") or ""
+    check("ส่งรูปฉลากที่ไรเดอร์ถ่ายให้ลูกค้า", "รูปฉลากที่ไรเดอร์ถ่าย" in cap, cap)
+    check("แจ้งลูกค้าว่าฝากฟรีถึงเมื่อไหร่ และค่าฝากต่อวัน", "ฝากฟรีถึง" in cap and "วันละ 5 บาท" in cap, cap)
     st = sim.wait(lambda st: res(st, r["id"])["status"] == "STORED" and st, "STORED", 5)
     check("น้ำหนักเปลี่ยน ระบบบันทึกว่าเก็บของแล้ว (STORED) และแจ้งลูกค้า", box(st, "box-1")["status"] == "STORED")
     sim.bot_said("rider", 0, "ฝากของเข้า", 5)
     check("แจ้งไรเดอร์ว่าฝากเรียบร้อย", True)
-    get_qr(sim)
-    st = sim.state()
-    check("ลูกค้ากดรับของ ได้รูป QR และจุดสแกนเปลี่ยนเป็นโหมดรับ QR", True)
-    check("แค่ขอ QR ประตูยังไม่เปิด", door(st, "L")["locked"])
-    sim.qr("latest")
+    b = sim.last_id("customer")
+    sim.text("customer", "/pickup")
+    sim.press("customer", "pickup_", b)
+    sim.button("customer", "pickopen_", b)
+    time.sleep(1)
+    check("กดรับของแล้ว บอทถามก่อนว่าอยู่หน้าตู้ไหม ประตูยังไม่เปิด", door(sim.state(), "L")["locked"])
+    sim.press("customer", "pickopen_", b)
     sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door L open for pickup", 10)
-    check("ส่อง QR ที่จุดสแกนแล้วประตูใหญ่เปิด", True)
+    check("กดอยู่หน้าตู้แล้ว ประตูใหญ่เปิด", True)
     sim.cab("L", "take")
     sim.cab("L", "shut")
     sim.bot_said("customer", a, "รับของเรียบร้อย", 20)
@@ -375,14 +374,14 @@ def s_rider_rules(sim: Sim):
     sim.bot_said("rider", a, "", 10)
     time.sleep(1)
     st = sim.state()
-    check("ไรเดอร์ที่ยังไม่สมัคร พิมพ์ /drop แล้วสแกนเนอร์ไม่เปิด", not st["scanner"]["armed"] and not db(st, "drops"))
+    check("ไรเดอร์ที่ยังไม่สมัคร พิมพ์ /drop แล้วไม่เริ่มรอบฝากของ", not db(st, "drops"))
     register_rider(sim, approve=False)
     a = sim.last_id("rider")
     sim.text("rider", "/drop")
     sim.bot_said("rider", a, "", 10)
     time.sleep(1)
     st = sim.state()
-    check("ไรเดอร์ที่ยังไม่ได้รับอนุมัติ ใช้ /drop ไม่ได้", not st["scanner"]["armed"] and not db(st, "drops"))
+    check("ไรเดอร์ที่ยังไม่ได้รับอนุมัติ ใช้ /drop ไม่ได้", not db(st, "drops"))
 
 
 def s_rider_card_fail(sim: Sim):
@@ -411,23 +410,18 @@ def s_labels(sim: Sim):
     r = to_waiting_drop(sim)
     register_rider(sim)
     a = sim.last_id("rider")
-    sim.text("rider", "/drop")
-    sim.wait(scan_mode("drop"), "scan point in drop mode")
-    sim.label(ok=True, recipient_name="ใครก็ไม่รู้", tracking_no="ZZ999", phone_last4="", carrier="Flash")
+    sim.photo("rider", sim="label", ok=True, recipient_name="สมชาย ใจดี", tracking_no="", phone_last4="", carrier="Kerry")
+    m = sim.bot_said("rider", a, "/drop", 10)
+    check("ส่งรูปฉลากก่อนพิมพ์ /drop: บอกให้ /drop ก่อน", "/drop ก่อน" in m["text"] and not db(sim.state(), "drops"), m["text"])
+    a = send_label(sim, ok=True, recipient_name="ใครก็ไม่รู้", tracking_no="ZZ999", phone_last4="", carrier="Flash")
     sim.bot_said("rider", a, "ไม่พบออเดอร์", 20)
     st = sim.state()
     check("ฉลากที่ไม่มีออเดอร์ตรง: บอกไรเดอร์ และไม่เปิดประตู", door(st, "L")["locked"] and door(st, "S")["locked"])
-    a = sim.last_id("rider")
-    sim.text("rider", "/drop")
-    sim.wait(scan_mode("drop"), "scan point in drop mode")
-    sim.label(ok=False)
+    a = send_label(sim, ok=False)
     sim.bot_said("rider", a, "ไม่พบออเดอร์", 20)
     st = sim.state()
     check("ฉลากอ่านไม่ออก: ไม่เปิดประตู", door(st, "L")["locked"] and door(st, "S")["locked"])
-    a = sim.last_id("rider")
-    sim.text("rider", "/drop")
-    sim.wait(scan_mode("drop"), "scan point in drop mode")
-    sim.label(ok=True, recipient_name="สมชาย ใจดี", tracking_no="", phone_last4="", carrier="Kerry Express")
+    a = send_label(sim, ok=True, recipient_name="สมชาย ใจดี", tracking_no="", phone_last4="", carrier="Kerry Express")
     sim.press("rider", "dropconfirm_", a, timeout=20)
     sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door L open", 10)
     check("ฉลากไม่มีเลขพัสดุ แต่ชื่อผู้รับตรง: จับคู่ได้", True)
@@ -449,14 +443,19 @@ def s_cabinet_safety(sim: Sim):
     sim.cab("L", "put", 800)
     sim.cab("L", "shut")
     sim.wait(lambda st: res(st, r["id"])["status"] == "STORED", "STORED", 20)
-    a = get_qr(sim)
-    sim.qr("fake")
-    time.sleep(2)
+    a = sim.last_id("customer")
+    sim.text("customer", "/pickup")
+    sim.press("customer", "pickup_", a)
+    sim.press("customer", "pickwait_", a)
+    sim.bot_said("customer", a, "มาถึงตู้แล้ว", 10)
     st = sim.state()
-    check("ส่อง QR ปลอม: ประตูไม่เปิด", door(st, "L")["locked"] and res(st, r["id"])["status"] == "STORED")
-    sim.qr("latest")
-    sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door L open", 10)
-    check("ส่อง QR จริงต่อจากนั้น เปิดได้", True)
+    check("กดรับของแล้วตอบว่ายังไม่ถึง: ประตูไม่เปิด", door(st, "L")["locked"] and res(st, r["id"])["status"] == "STORED")
+    open_pickup(sim)
+    b = sim.last_id("customer")
+    sim.text("customer", "/pickup")
+    sim.bot_said("customer", b, "เปิดอยู่แล้ว", 10)
+    check("ระหว่างประตูเปิดอยู่ กด /pickup อีก: บอกว่าเปิดอยู่แล้ว ไม่สั่งเปิดซ้ำ",
+          sum(1 for x in sim.state()["fw"]["serial"] if x["dir"] == "rx" and x["line"] == "OPEN 1") == 2)
     sim.cab("L", "take")
     sim.cab("L", "shut")
     sim.wait(lambda st: res(st, r["id"])["status"] == "DONE", "DONE", 20)
@@ -485,39 +484,25 @@ def s_empty_drop(sim: Sim):
 
 def s_not_taken(sim: Sim):
     r = store_parcel(sim)
-    get_qr(sim)
-    sim.qr("latest")
-    sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door open", 10)
+    open_pickup(sim)
     a = sim.last_id("customer")
-    sim.cab("L", "shut")      # opened with the QR but did not take the parcel
+    sim.cab("L", "shut")      # opened but did not take the parcel
     sim.wait(lambda st: door(st, "L")["locked"], "door locked", 10)
     m = sim.bot_said("customer", a, "ของยังอยู่ในกล่อง", 20)
     st = sim.state()
-    check("เปิดด้วย QR แล้วปิดโดยไม่หยิบ: ล็อก และของยังเก็บอยู่ (STORED)",
+    check("เปิดแล้วปิดโดยไม่หยิบ: ล็อก และของยังเก็บอยู่ (STORED)",
           res(st, r["id"])["status"] == "STORED" and box(st, "box-1")["status"] == "STORED")
-    check("บอกลูกค้าว่า QR เดิมยังใช้ได้", "QR เดิมยังใช้ได้" in m["text"], m["text"])
-    get_qr(sim)
-    sim.qr("first")
-    sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door open again", 10)
-    check("QR ใบแรกยังเปิดได้อีกจนกว่าจะหยิบของ", True)
+    check("บอกลูกค้าให้กดรับของใหม่ได้", "กดรับของอีกครั้ง" in m["text"], m["text"])
+    open_pickup(sim)
+    check("กดรับของอีกครั้ง เปิดได้อีกจนกว่าจะหยิบของ", True)
     sim.cab("L", "take")
     sim.cab("L", "shut")
     st = sim.wait(lambda st: res(st, r["id"])["status"] == "DONE" and st, "DONE", 20)
-    check("หยิบของแล้ว: DONE และ QR ถูกใช้แล้ว", st["db"]["reservations"][0]["pickup_code_used_at"] is not None)
-    # a second parcel, so the scan point can be put in pickup mode again; then show the old (used) QR
+    check("หยิบของแล้ว: DONE และบันทึกเวลารับของ", res(st, r["id"])["picked_up_at"] is not None)
     a = sim.last_id("customer")
-    r2 = book(sim, "small", dict(ORDER, order_id="SH24120009", tracking_no="TH0009", recipient_name="สมชาย ใจดี"))
-    pay(sim, r2)
-    sim.wait(lambda st: res(st, r2["id"])["status"] == "WAITING_DROP", "second booking WAITING_DROP")
-    drop_until_open(sim, dict(r2, recipient_name="สมชาย ใจดี", tracking_no="TH0009"), "S")
-    sim.cab("S", "put", 300)
-    sim.cab("S", "shut")
-    sim.wait(lambda st: res(st, r2["id"])["status"] == "STORED", "second parcel STORED", 20)
-    get_qr(sim)
-    sim.qr("first")
-    time.sleep(2)
-    st = sim.state()
-    check("QR ที่ใช้ไปแล้ว ส่องอีกก็ไม่เปิด", door(st, "L")["locked"] and door(st, "S")["locked"])
+    sim.text("customer", "/pickup")
+    sim.bot_said("customer", a, "ยังไม่พบพัสดุ", 10)
+    check("รับไปแล้ว กด /pickup อีก: ไม่มีของให้รับ ประตูไม่เปิด", door(sim.state(), "L")["locked"])
 
 
 def s_auto_close(sim: Sim):
@@ -545,15 +530,18 @@ def s_auto_close(sim: Sim):
 
 def s_fees(sim: Sim):
     r = store_parcel(sim)
-    get_qr(sim)               # QR taken while still free
+    a = sim.last_id("customer")
+    sim.text("customer", "/pickup")
+    sim.button("customer", "pickup_", a)      # the รับของ button, pressed only after the fee is owed
     a = sim.last_id("customer")
     sim.clock(25)
     m = sim.bot_said("customer", a, "เลยเวลาฝากฟรี", 15)
     check("เลย 24 ชม.: แจ้งลูกค้าว่าค้างค่าฝาก 5 บาท", "5 บาท" in m["text"], m["text"])
-    sim.qr("latest")
-    time.sleep(2)
+    sim.press("customer", "pickup_", 0)
+    sim.press("customer", "pickopen_", 0)               # the question replaces the old /pickup message in place
+    sim.bot_said("customer", 0, "เปิดกล่องไม่สำเร็จ: มีค่าฝากค้าง", 10)
     st = sim.state()
-    check("ค้างค่าฝากอยู่ ส่อง QR แล้วไม่เปิด", door(st, "L")["locked"])
+    check("ค้างค่าฝากอยู่ กดรับของจากข้อความเก่า: ไม่เปิด", door(st, "L")["locked"])
     a = sim.last_id("customer")
     sim.text("customer", "/pickup")
     sim.bot_said("customer", a, "ค้างค่าฝาก", 10)
@@ -573,10 +561,8 @@ def s_fees(sim: Sim):
     from datetime import datetime
     gained = (datetime.fromisoformat(res(st, r["id"])["paid_until"]) - datetime.fromisoformat(before)).total_seconds() / 86400
     check("ฝากได้ถึง เลื่อนไป 4 วันพอดี", abs(gained - 4) < 0.01, f"{gained:.2f} วัน")
-    get_qr(sim)
-    sim.qr("latest")
-    sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door open after paying", 10)
-    check("จ่ายแล้วส่อง QR เปิดได้", True)
+    open_pickup(sim)
+    check("จ่ายแล้วกดรับของ เปิดได้", True)
     sim.cab("L", "take")
     sim.cab("L", "shut")
     sim.wait(lambda st: res(st, r["id"])["status"] == "DONE", "DONE", 20)
@@ -616,41 +602,26 @@ def s_force_open(sim: Sim):
     check("ปิดกลับแล้ว ของยังเก็บอยู่ตามเดิม", res(st, r["id"])["status"] == "STORED" and box(st, "box-1")["status"] == "STORED")
 
 
-def s_scanner_busy(sim: Sim):
-    store_parcel(sim)
-    a = sim.last_id("rider")
-    sim.text("rider", "/drop")
-    sim.wait(scan_mode("drop"), "drop mode")
-    b = sim.last_id("customer")
-    sim.text("customer", "/pickup")
-    sim.press("customer", "pickup_", b)
-    m = sim.bot_said("customer", b, "จุดสแกน", 10)
-    check("จุดสแกนอยู่โหมดส่งของ ลูกค้ากดรับของ: บอกให้รอ", "รอ" in m["text"], m["text"])
-    if sim.state().get("drop_ttl", 300) > 20:
-        print("  SKIP  ครึ่งหลัง (ต้องรอโหมดส่งของหมดเวลา; ใช้ตอนรัน test_flows.py เองเท่านั้น)")
-        return
-    sim.bot_said("rider", a, "หมดเวลา", 30)          # let the drop mode run out
-    sim.wait(lambda st: not st["scanner"]["mode"], "scan point idle", 10)
-    get_qr(sim)
-    a = sim.last_id("rider")
-    sim.text("rider", "/drop")
-    m = sim.bot_said("rider", a, "จุดสแกน", 10)
-    check("จุดสแกนอยู่โหมดรับของ ไรเดอร์ /drop: บอกให้รอ", "รอ" in m["text"], m["text"])
-
-
-def s_scanner_timeout(sim: Sim):
+def s_label_late(sim: Sim):
     ttl = sim.state().get("drop_ttl", 300)
     if ttl > 20:
-        print(f"  SKIP  สแกนเนอร์หมดเวลา (simulator นี้ตั้งรอฉลาก {ttl} วินาที; ใช้ตอนรัน test_flows.py เองเท่านั้น)")
+        print(f"  SKIP  ส่งรูปฉลากช้าเกิน (simulator นี้ให้เวลา {ttl} วินาที; ใช้ตอนรัน test_flows.py เองเท่านั้น)")
         return
-    to_waiting_drop(sim)
+    r = to_waiting_drop(sim)
     register_rider(sim)
     a = sim.last_id("rider")
     sim.text("rider", "/drop")
-    sim.wait(scan_mode("drop"), "scan point in drop mode")
-    sim.bot_said("rider", a, "หมดเวลา", ttl + 10)
+    sim.bot_said("rider", a, "ถ่ายรูปฉลาก", 10)
+    time.sleep(ttl + 1)
+    b = sim.last_id("rider")
+    sim.photo("rider", sim="label", ok=True, recipient_name=r["recipient_name"], tracking_no=r["tracking_no"],
+              phone_last4="", carrier="Kerry Express")
+    m = sim.bot_said("rider", b, "หมดเวลา", 10)
     st = sim.state()
-    check("ไม่มีฉลากมาแปะจนหมดเวลา: บอกไรเดอร์ และไม่เปิดประตู", door(st, "L")["locked"] and not st["scanner"]["armed"])
+    check("ส่งรูปฉลากหลังหมดเวลา: บอกให้ /drop ใหม่ และไม่เปิดประตู", "/drop" in m["text"] and door(st, "L")["locked"],
+          m["text"])
+    drop_until_open(sim, r, "L")
+    check("/drop ใหม่แล้วส่งรูปทันเวลา: เปิดได้", True)
 
 
 def s_box_sizes(sim: Sim):
@@ -680,13 +651,12 @@ SCENARIOS = [
     ("ฉลากไม่ตรง อ่านไม่ออก ไม่มีเลขพัสดุ", s_labels),
     ("ความปลอดภัยของตู้", s_cabinet_safety),
     ("ไรเดอร์ปิดประตูโดยไม่ใส่ของ", s_empty_drop),
-    ("เปิดด้วย QR แล้วไม่หยิบของ และ QR ใช้ซ้ำ", s_not_taken),
+    ("เปิดแล้วไม่หยิบของ แล้วเปิดใหม่", s_not_taken),
     ("ประตูเปิดค้าง มอเตอร์ปิดเอง", s_auto_close),
     ("ค่าฝากหลัง 24 ชม. และจ่ายต่อเวลา", s_fees),
     ("ไม่จ่ายค่าฝาก กล่องถูกปลดล็อก", s_abandon),
     ("แอดมินบังคับเปิดกล่อง", s_force_open),
-    ("จุดสแกนมีโหมดเดียวต่อครั้ง", s_scanner_busy),
-    ("สแกนเนอร์หมดเวลา", s_scanner_timeout),
+    ("ส่งรูปฉลากช้าเกิน", s_label_late),
     ("ขนาดกล่องเทียบกับตู้จริง", s_box_sizes),
 ]
 

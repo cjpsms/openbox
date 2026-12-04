@@ -90,29 +90,6 @@
         </div>
         <p class="hint">ใช้ลองค่าฝาก: ฟรี 24 ชม. หลังของเข้าตู้ แล้ววันละ 5 บาท ค้างเกิน 2 วันกล่องถูกปลดล็อกและไม่รับประกันของ</p>
       </div>
-      <div class="panel scanner" id="scanner">
-        <h2>จุดสแกน (กล้อง USB + ไฟ)</h2>
-        <p class="scan-state" id="scan-state">ยังไม่ได้เปิดสแกน</p>
-        <div class="qr-btns">
-          <button type="button" id="qr-latest" class="btn small" disabled>ส่อง QR จากแชทลูกค้า</button>
-          <button type="button" id="qr-fake" class="btn ghost small" disabled>ส่อง QR ปลอม</button>
-        </div>
-        <form id="label-form" class="fields">
-          <label>ชื่อผู้รับ <input name="recipient_name"></label>
-          <label>เบอร์ 4 ตัวท้าย <input name="phone_last4" inputmode="numeric" maxlength="4"></label>
-          <label>เลขพัสดุ <input name="tracking_no"></label>
-          <label>ขนส่ง <input name="carrier" value="Kerry Express"></label>
-          <fieldset class="pf"><legend>อ่านฉลาก</legend>
-            <label><input type="radio" name="ok" value="1" checked> อ่านออก</label>
-            <label><input type="radio" name="ok" value="0"> อ่านไม่ออก</label>
-          </fieldset>
-          <p class="door-msg" id="scan-msg" role="status"></p>
-          <div class="formbtns">
-            <button type="button" id="label-fill" class="btn ghost small">เอาข้อมูลจากออเดอร์ล่าสุด</button>
-            <button type="submit" id="label-send" class="btn small" disabled>วางฉลากใต้กล้อง</button>
-          </div>
-        </form>
-      </div>
     </div>
   </section>
 
@@ -129,6 +106,7 @@
       <button type="button" data-text="/drop">/drop</button>
       <button type="button" data-text="ไรเดอร์ทดสอบ">พิมพ์ชื่อ</button>
       <button type="button" data-photo="rider_card">รูปบัตรพนักงาน</button>
+      <button type="button" data-photo="label">รูปฉลากพัสดุ</button>
       <button type="button" data-photo="other">รูปอื่น</button>
     </div>
     <form class="photo-form" hidden></form>

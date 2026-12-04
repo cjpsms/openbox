@@ -6,7 +6,7 @@ A smart locker for online orders: customers and riders use Telegram bots, an STM
 
 | Folder | What it is |
 |---|---|
-| [`openbox-api`](openbox-api) | The one backend (FastAPI + SQLite): HTTP API for both bots, vision calls, SlipOK checks, cameras |
+| [`openbox-api`](openbox-api) | The one backend (FastAPI + SQLite): HTTP API for both bots, vision calls, SlipOK checks, STM32 link |
 | [`telegram-bot`](telegram-bot) | Customer-side Telegram bot, a thin client of openbox-api |
 | [`courier-bot`](courier-bot) | Rider-side Telegram bot, a thin client of openbox-api |
 | [`slip-checker`](slip-checker) | Earlier standalone SlipOK slip check, now part of openbox-api |

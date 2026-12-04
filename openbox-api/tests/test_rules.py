@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Rule checks that do not need the simulator: fee maths, slip extension, owner checks,
-restart recovery, a door session that hits a serial error. Plain asserts, no pytest.
+"""Rule checks that do not need the simulator: fee maths, slip extension, owner checks, pickup by
+button, the rider's label photo, restart recovery, a door session that hits a serial error. Plain asserts, no pytest.
 
     venv/bin/python tests/test_rules.py
 """
@@ -12,11 +12,11 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
-os.environ.update({"STM32_SERIAL_PORT": "", "CAM1_INDEX": "-1", "CAM2_INDEX": "-1", "ADMIN_API_KEY": "k",
+os.environ.update({"STM32_SERIAL_PORT": "", "CAM1_INDEX": "-1", "ADMIN_API_KEY": "k",
                    "TELEGRAM_BOT_TOKEN": "", "COURIER_BOT_TOKEN": ""})
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import clock, config, db, doors, fees, serial_link, slipok  # noqa: E402
+from app import clock, config, db, doors, fees, serial_link, slipok, vision  # noqa: E402
 
 tmp = Path(tempfile.mkdtemp(prefix="openbox-test-"))
 config.DB_PATH = tmp / "t.db"
@@ -44,8 +44,8 @@ def stored_reservation(c, tg, hours_ago):
     rid = c.post("/reservations", data={"tg_user_id": tg, "box_size": "small", "recipient_name": "x"}).json()["id"]
     t = clock.now() - timedelta(hours=hours_ago)
     with db.LOCK:
-        db.db().execute("UPDATE reservations SET status='STORED', stored_at=?, paid_until=?, pickup_code=?, box_id=2 "
-                        "WHERE id=?", (t.isoformat(), (t + timedelta(hours=24)).isoformat(), f"OBX1:t{rid}", rid))
+        db.db().execute("UPDATE reservations SET status='STORED', stored_at=?, paid_until=?, box_id=2 "
+                        "WHERE id=?", (t.isoformat(), (t + timedelta(hours=24)).isoformat(), rid))
         db.db().commit()
     return rid
 
@@ -81,8 +81,8 @@ with TestClient(main.app) as c:
     rid2 = stored_reservation(c, 1002, hours_ago=25)
     f = c.get(f"/reservations/{rid2}/fees").json()
     check("fees: 25 h after arrival 5 baht is owed", f["owed_thb"] == 5 and f["overdue_days"] == 1, f)
-    r = c.post(f"/reservations/{rid2}/pickup-code", data={"tg_user_id": 1002})
-    check("fees: owed fee -> no QR (402)", r.status_code == 402, r.status_code)
+    r = c.post(f"/reservations/{rid2}/open", data={"tg_user_id": 1002})
+    check("fees: owed fee -> the box does not open (402)", r.status_code == 402, r.status_code)
 
     fake_slip(4, "R1")
     r = c.post(f"/reservations/{rid2}/extend", data={"tg_user_id": 1002}, files={"file": ("s.jpg", b"x")})
@@ -98,14 +98,51 @@ with TestClient(main.app) as c:
     fake_slip(20, None)
     r = c.post(f"/reservations/{rid2}/extend", data={"tg_user_id": 1002}, files={"file": ("s.jpg", b"x")})
     check("extend: slip without a transaction ref -> refused", r.status_code == 400, r.status_code)
-    r = c.post(f"/reservations/{rid2}/pickup-code", data={"tg_user_id": 1002})
-    check("after paying: QR handed out", r.status_code == 200, r.text)
-    png = c.get(f"/reservations/{rid2}/pickup-qr.png", params={"tg_user_id": 1002})
-    from app import camera
-    import cv2
-    import numpy as np
-    text = camera.decode_qr(cv2.imdecode(np.frombuffer(png.content, np.uint8), cv2.IMREAD_COLOR))
-    check("QR png decodes back to the stored code", text == f"OBX1:t{rid2}", text)
+    r = c.post(f"/reservations/{rid2}/open", data={"tg_user_id": 1001})
+    check("pickup: someone else's account cannot open it (403)", r.status_code == 403, r.status_code)
+    r = c.post(f"/reservations/{rid2}/open", data={"tg_user_id": 1002})
+    check("pickup: owner, nothing owed -> box opens", r.status_code == 200 and r.json()["status"] == "OPENING", r.text)
+    r = c.post(f"/reservations/{rid2}/open", data={"tg_user_id": 1002})
+    check("pickup: pressing again while it is open -> 409", r.status_code == 409, r.status_code)
+
+    # ---------------------------------------------------------------- rider's label photo
+    with db.LOCK:
+        db.db().execute("INSERT INTO riders (tg_user_id, name, status, registered_at) VALUES (2001, 'rd', 'APPROVED', 'x')")
+        db.db().execute("INSERT INTO riders (tg_user_id, name, status, registered_at) VALUES (2002, 'rd2', 'APPROVED', 'x')")
+        db.db().commit()
+    c.post("/customers/register", data={"tg_user_id": 1003, "name": "c1003", "student_code": "1003"})
+    rid3 = c.post("/reservations", data={"tg_user_id": 1003, "box_size": "large", "recipient_name": "Somchai Dee",
+                                         "tracking_no": "TH123"}).json()["id"]
+    with db.LOCK:
+        db.db().execute("UPDATE reservations SET status='WAITING_DROP' WHERE id=?", (rid3,))
+        db.db().commit()
+
+    async def fake_label(path, prompt):
+        return {"is_parcel_label": True, "recipient_name": "Somchai Dee", "tracking_no": "TH123"}
+    vision.extract_json = fake_label
+    sid = c.post("/drop-sessions", data={"tg_user_id": 2001}).json()["id"]
+    r = c.post(f"/drop-sessions/{sid}/label", data={"tg_user_id": 2002}, files={"file": ("l.jpg", b"jpg")})
+    check("label: another rider's session -> 403", r.status_code == 403, r.status_code)
+    r = c.post(f"/drop-sessions/{sid}/label", data={"tg_user_id": 2001}, files={"file": ("l.jpg", b"jpg")})
+    check("label: photo taken, session READING", r.status_code == 200 and r.json()["status"] == "READING", r.text)
+    import time
+    for _ in range(50):
+        st_ = c.get(f"/drop-sessions/{sid}").json()
+        if st_["status"] != "READING":
+            break
+        time.sleep(0.05)
+    check("label: read and matched to the reservation", st_["status"] == "MATCHED" and st_["reservation_id"] == rid3, st_)
+    check("label: photo kept for the owner", Path(st_["label_photo_path"]).read_bytes() == b"jpg", st_)
+    r = c.post(f"/drop-sessions/{sid}/label", data={"tg_user_id": 2001}, files={"file": ("l.jpg", b"jpg")})
+    check("label: second photo for the same session -> 409", r.status_code == 409, r.status_code)
+    sid2 = c.post("/drop-sessions", data={"tg_user_id": 2001}).json()["id"]
+    with db.LOCK:
+        db.db().execute("UPDATE drop_sessions SET expires_at=? WHERE id=?",
+                        ((clock.now() - timedelta(seconds=1)).isoformat(), sid2))
+        db.db().commit()
+    r = c.post(f"/drop-sessions/{sid2}/label", data={"tg_user_id": 2001}, files={"file": ("l.jpg", b"jpg")})
+    check("label: too late -> 409 and the session is EXPIRED",
+          r.status_code == 409 and c.get(f"/drop-sessions/{sid2}").json()["status"] == "EXPIRED", r.text)
 
     # ---------------------------------------------------------------- abandon
     info = fees.info(db.db().execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone(),

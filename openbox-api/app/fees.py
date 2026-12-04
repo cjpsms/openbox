@@ -1,6 +1,6 @@
 """Storage fee rules (cj, 2026-12-02): the first FREE_STORAGE_HOURS after the parcel is stored are
 free, then STORAGE_FEE_THB_PER_DAY a day, paid in advance (paying 20 baht at 5 a day adds 4 days).
-A fee that is owed must be paid before the pickup QR opens the box. If the paid time runs out and
+A fee that is owed must be paid before the box opens for pickup. If the paid time runs out and
 nothing is paid for ABANDON_AFTER_UNPAID_DAYS, the box is released (see main.py fee loop)."""
 
 import math

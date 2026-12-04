@@ -1,27 +1,25 @@
 """
-Rider drop-off flow: arm the scanner (drop mode), capture the parcel label, match it
-against a WAITING_DROP reservation, assign a box, open it, and let the weight decide.
+Rider drop-off flow (since 2026-12-04 there is no scan point camera, cj: "เอาออกเลย"):
+/drop opens a session, the rider sends a photo of the parcel label from the phone, Claude vision
+reads it, it is matched against a WAITING_DROP reservation, the rider confirms, a box opens and
+the weight decides. Once the item is in, the label photo goes to the customer (cj: "ส่งที่ไรเดอร์ถ่าย
+ให้เจ้าของด้วย").
+
+Session status: OPEN (waiting for the photo) -> READING -> MATCHED / MULTI_MATCH / NO_MATCH / ERROR
+-> COMPLETED; OPEN past expires_at -> EXPIRED.
 
 Door rules (cj, 2026-12-02): the door is always locked once shut, even if nothing went in.
 The weight change decides: item put in -> STORED; nothing -> the box is free again and the
 rider is told to /drop again. A door left open is shut by the motor after DOOR_OPEN_MAX_SECONDS.
-
-cam2 (scanner) is disabled on cj's dev laptop by default (only one
-physical webcam — see camera.py) so _run_drop_session below will end in
-status ERROR until CAM2_INDEX is set; everything else in this router
-(matching, box assignment, serial_link) works standalone and can be
-exercised via POST /drop-sessions/{id}/pick + /confirm using a manually
-inserted label_photo/candidates for now.
 """
 
 import asyncio
 import json
-import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Form, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
-from .. import camera, clock, config, db, doors, matching, scanner, telegram_push, vision
+from .. import clock, config, db, doors, matching, telegram_push, uploads, vision
 
 router = APIRouter(prefix="/drop-sessions", tags=["drop"])
 
@@ -41,15 +39,13 @@ async def start_drop_session(tg_user_id: int = Form(...)):
     if rider["status"] != "APPROVED":
         raise HTTPException(403, "บัญชีไรเดอร์ยังไม่ได้รับอนุมัติจากแอดมิน")
 
-    try:
-        scanner.begin_drop(config.DROP_SESSION_TTL_SECONDS + 5)
-    except scanner.Busy:
-        raise HTTPException(409, "จุดสแกนกำลังใช้รับของให้ลูกค้าอยู่ รอสักครู่แล้ว /drop ใหม่")
-
     now = db.now_iso()
     expires_at = (clock.now() + timedelta(seconds=config.DROP_SESSION_TTL_SECONDS)).isoformat()
 
     with db.LOCK:
+        # a rider has one session waiting for a photo at a time: an older one ends here
+        db.db().execute("UPDATE drop_sessions SET status='EXPIRED', note='new /drop' "
+                        "WHERE rider_id=? AND status='OPEN'", (rider["id"],))
         cur = db.db().execute(
             "INSERT INTO drop_sessions (rider_id, status, created_at, expires_at) "
             "VALUES (?, 'OPEN', ?, ?)",
@@ -59,31 +55,31 @@ async def start_drop_session(tg_user_id: int = Form(...)):
         session_id = cur.lastrowid
 
     db.log_event("drop_session_opened", f'{{"id": {session_id}, "rider_tg_id": {tg_user_id}}}')
-    asyncio.create_task(_run_drop_session(session_id))
+    return {**dict(_row_or_404(session_id)), "ttl_seconds": config.DROP_SESSION_TTL_SECONDS}
+
+
+@router.post("/{session_id}/label")
+async def send_label_photo(session_id: int, file: UploadFile = File(...), tg_user_id: int = Form(...)):
+    """The rider's photo of the parcel label. Vision + matching run in the background; poll the session."""
+    session = _row_or_404(session_id)
+    _rider_check(session, tg_user_id)
+    if session["status"] != "OPEN":
+        raise HTTPException(409, "รอบฝากของนี้ได้รูปฉลากไปแล้วหรือหมดอายุแล้ว พิมพ์ /drop ใหม่")
+    if clock.now() > clock.parse(session["expires_at"]):
+        _set_session(session_id, "EXPIRED", note="ไม่ได้ส่งรูปฉลากภายในเวลาที่กำหนด")
+        raise HTTPException(409, "หมดเวลาส่งรูปฉลากแล้ว พิมพ์ /drop ใหม่")
+    path = uploads.save_upload(await file.read(), "label_photos")
+    with db.LOCK:
+        db.db().execute("UPDATE drop_sessions SET status='READING', label_photo_path=? WHERE id=?",
+                        (path, session_id))
+        db.db().commit()
+    asyncio.create_task(_read_label(session_id, path))
     return dict(_row_or_404(session_id))
 
 
-async def _run_drop_session(session_id: int) -> None:
-    save_path = config.MEDIA_DIR / "label_photos" / f"{uuid.uuid4().hex}.jpg"
+async def _read_label(session_id: int, photo_path: str) -> None:
     try:
-        photo_path = await camera.capture_label_photo(save_path, timeout_seconds=config.DROP_SESSION_TTL_SECONDS)
-    except camera.ScannerTimeout:
-        _set_session(session_id, "EXPIRED", note="ไม่พบพัสดุมาแปะสแกนเนอร์ภายในเวลาที่กำหนด")
-        return
-    except RuntimeError as e:
-        _set_session(session_id, "ERROR", note=str(e))
-        return
-    finally:
-        scanner.end_drop()
-
-    with db.LOCK:
-        db.db().execute(
-            "UPDATE drop_sessions SET label_photo_path=? WHERE id=?", (str(photo_path), session_id)
-        )
-        db.db().commit()
-
-    try:
-        label = await vision.extract_json(str(photo_path), vision.PARCEL_LABEL_PROMPT)
+        label = await vision.extract_json(photo_path, vision.PARCEL_LABEL_PROMPT)
     except RuntimeError as e:
         _set_session(session_id, "ERROR", note=f"vision extraction failed: {e}")
         return
@@ -195,12 +191,14 @@ async def confirm_drop(session_id: int, tg_user_id: int = Form(...)):
     customer_tg_id = db.db().execute(
         "SELECT tg_user_id FROM customers WHERE id = ?", (reservation["customer_id"],)
     ).fetchone()["tg_user_id"]
-    asyncio.create_task(_finish_drop(reservation["id"], box["id"], box["label"], customer_tg_id, rider_tg_id))
+    asyncio.create_task(_finish_drop(reservation["id"], box["id"], box["label"], customer_tg_id, rider_tg_id,
+                                     session["label_photo_path"]))
 
     return {"status": "OPENING", "box_label": box["label"], "reservation_id": reservation["id"]}
 
 
-async def _finish_drop(reservation_id: int, box_id: int, box_label: str, customer_tg_id: int, rider_tg_id: int) -> None:
+async def _finish_drop(reservation_id: int, box_id: int, box_label: str, customer_tg_id: int, rider_tg_id: int,
+                       label_photo: str | None) -> None:
     from . import reservations as res_router
 
     result = await doors.run(box_label)
@@ -228,20 +226,19 @@ async def _finish_drop(reservation_id: int, box_id: int, box_label: str, custome
 
     now = clock.now()
     paid_until = now + timedelta(hours=config.FREE_STORAGE_HOURS)
-    code = "OBX1:" + __import__("secrets").token_urlsafe(12)
     with db.LOCK:
         db.db().execute("UPDATE boxes SET status='STORED' WHERE id=?", (box_id,))
         db.db().execute(
-            "UPDATE reservations SET status='STORED', stored_at=?, paid_until=?, pickup_code=?, "
-            "pickup_code_used_at=NULL, fee_notice_at=NULL WHERE id=?",
-            (now.isoformat(), paid_until.isoformat(), code, reservation_id),
+            "UPDATE reservations SET status='STORED', stored_at=?, paid_until=?, fee_notice_at=NULL WHERE id=?",
+            (now.isoformat(), paid_until.isoformat(), reservation_id),
         )
         db.db().commit()
     db.log_event("drop_finished", json.dumps(info))
     telegram_push.push_to_rider(rider_tg_id, f"✅ ฝากของเข้า {box_label} เรียบร้อย ขอบคุณครับ")
-    telegram_push.push_to_customer(
-        customer_tg_id,
-        f"📦 ของถึงแล้ว! อยู่ใน {box_label}\n"
-        f"ฝากฟรีถึง {res_router.th_time(paid_until.isoformat())} หลังจากนั้นวันละ "
-        f"{config.STORAGE_FEE_THB_PER_DAY:.0f} บาท\nมารับเมื่อไหร่ กด /pickup แล้วเอา QR ไปสแกนที่จุดสแกนหน้าตู้",
-    )
+    text = (f"📦 ของถึงแล้ว! อยู่ใน {box_label}\n"
+            f"ฝากฟรีถึง {res_router.th_time(paid_until.isoformat())} หลังจากนั้นวันละ "
+            f"{config.STORAGE_FEE_THB_PER_DAY:.0f} บาท\nมาถึงตู้แล้วกด /pickup แล้วกดรับของ กล่องจะเปิดให้")
+    if label_photo:
+        telegram_push.push_photo_to_customer(customer_tg_id, label_photo, "รูปฉลากที่ไรเดอร์ถ่ายตอนฝาก\n" + text)
+    else:
+        telegram_push.push_to_customer(customer_tg_id, text)

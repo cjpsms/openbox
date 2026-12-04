@@ -79,14 +79,6 @@ PASS  W12 slides onto C2 before W1 goes on
 PASS  W7 pushed into its opening from the front
 PASS  W8 pushed into its opening from the front
 PASS  W13 back panel put on from behind
-PASS  scan hood V1 clear of every piece and part
-PASS  scan hood V2 clear of every piece and part
-PASS  scan hood V3 clear of every piece and part
-PASS  scan hood V4 clear of every piece and part
-PASS  scan hood V5 clear of every piece and part
-PASS  scan hood V1: tabs go through the roof and stop at its underside  -- lowest 274.3
-PASS  scan hood V2: tabs go through the roof and stop at its underside  -- lowest 274.3
-PASS  scan hood V4: tabs go through the roof and stop at its underside  -- lowest 274.3
 PASS  W9 (not glued) pushed out sideways through W1
 PASS  W10 (not glued) pushed out sideways through W1
 PASS  iPad taken out the back (W9, W10 out, back panel open)

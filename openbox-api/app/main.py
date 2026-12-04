@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from . import camera, config, db, scanner, serial_link
+from . import camera, config, db, serial_link
 from .routers import admin, boxes, customers, drop, reservations, riders
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -37,8 +37,8 @@ async def lifespan(_app: FastAPI):
     serial_link.add_handler(_log_board_fault)
     _fee_task = asyncio.create_task(_fee_loop())
     logger.info(
-        "openbox-api up — vision backend=%s, cam2=%s, stm32 simulated=%s",
-        config.VISION_BACKEND, camera.cam2.enabled, serial_link.is_simulated(),
+        "openbox-api up — vision backend=%s, stm32 simulated=%s",
+        config.VISION_BACKEND, serial_link.is_simulated(),
     )
     yield
     _fee_task.cancel()
@@ -56,7 +56,7 @@ app.include_router(admin.router)
 
 def _recover_after_restart() -> None:
     """The api was stopped in the middle of a door session (power cut, reboot). Nobody knows what
-    happened at the door, so: a pickup goes back to STORED (the QR still works), a drop box is
+    happened at the door, so: a pickup goes back to STORED (the customer can press รับของ again), a drop box is
     marked FAULT for an admin to check by hand, and unfinished drop sessions end."""
     con = db.db()
     with db.LOCK:
@@ -70,7 +70,7 @@ def _recover_after_restart() -> None:
             con.execute("UPDATE boxes SET status='FAULT' WHERE id=?", (b["id"],))
             con.execute("UPDATE reservations SET box_id=NULL WHERE box_id=? AND status='WAITING_DROP'", (b["id"],))
         con.execute("UPDATE drop_sessions SET status='EXPIRED', note='api restarted' "
-                    "WHERE status IN ('OPEN', 'MATCHED', 'MULTI_MATCH')")
+                    "WHERE status IN ('OPEN', 'READING', 'MATCHED', 'MULTI_MATCH')")
         con.commit()
     if picked or dropped:
         db.log_event("recovered_after_restart", json.dumps(
@@ -99,9 +99,7 @@ async def health():
         "status": "ok",
         "vision_backend": config.VISION_BACKEND,
         "cam1_enabled": camera.cam1.enabled,
-        "cam2_enabled": camera.cam2.enabled,
         "stm32_simulated": serial_link.is_simulated(),
-        "scanner": scanner.state(),
     }
 
 

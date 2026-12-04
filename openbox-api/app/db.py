@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS reservations (
     stored_at TEXT,
     picked_up_at TEXT,
     paid_until TEXT,               -- storage paid up to here (free period + fees)
-    pickup_code TEXT UNIQUE,       -- the single-use pickup QR
+    pickup_code TEXT UNIQUE,       -- unused since 2026-12-04 (pickup QR removed)
     pickup_code_used_at TEXT,
     fee_notice_at TEXT,
     abandoned_at TEXT
@@ -87,8 +87,8 @@ CREATE TABLE IF NOT EXISTS drop_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     rider_id INTEGER NOT NULL REFERENCES riders(id),
     status TEXT NOT NULL DEFAULT 'OPEN',
-        -- OPEN -> MATCHED | MULTI_MATCH | NO_MATCH -> COMPLETED
-        --      -> EXPIRED | CANCELLED | ERROR
+        -- OPEN (waiting for the rider's label photo) -> READING -> MATCHED | MULTI_MATCH | NO_MATCH
+        -- -> COMPLETED;  OPEN -> EXPIRED;  READING -> ERROR
     reservation_id INTEGER REFERENCES reservations(id),
     candidates_json TEXT,
     note TEXT,

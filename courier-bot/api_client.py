@@ -55,6 +55,14 @@ async def start_drop_session(tg_user_id: int) -> dict:
     return resp.json()
 
 
+async def send_label_photo(session_id: int, tg_user_id: int, image_path: str) -> dict:
+    with open(image_path, "rb") as f:
+        resp = await _client.post(f"/drop-sessions/{session_id}/label", data={"tg_user_id": tg_user_id},
+                                  files={"file": ("label.jpg", f, "image/jpeg")})
+    _raise_for_status(resp)
+    return resp.json()
+
+
 async def get_drop_session(session_id: int) -> dict:
     resp = await _client.get(f"/drop-sessions/{session_id}")
     _raise_for_status(resp)

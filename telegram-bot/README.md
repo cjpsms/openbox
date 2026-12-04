@@ -22,10 +22,9 @@ state.
    reservation moves to "waiting for drop-off."
 3. **Get notified.** openbox-api pushes a Telegram message to you
    directly (not through this bot process) the moment a rider drops your
-   item off.
-4. **Pick up.** `/pickup` once notified — shows a button that opens the
-   box (the api first checks its overhead camera sees someone standing
-   there).
+   item off, with the photo of the label the rider took.
+4. **Pick up.** At the cabinet, `/pickup` -> รับของ -> "อยู่หน้าตู้แล้ว
+   เปิดเลย" opens your box. Only your Telegram account can open it.
 
 ## Setup
 

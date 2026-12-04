@@ -19,17 +19,12 @@ matching logic live in [`openbox-api`](../openbox-api/README.md).
    `curl -X POST http://127.0.0.1:4002/riders/<tg_user_id>/approve`
    (or `/reject` with `-F reason=...`). Once approved, openbox-api pushes
    you a Telegram message directly.
-5. **Drop off:** once `APPROVED`, send `/drop`. The api arms the scanner
-   camera; press the parcel's shipping label against it. The bot polls
-   until Claude vision (via the api) has read the label and matched it to
-   a customer's reservation — confirm, and the box opens for you to put
-   the item in.
-
-Note: the scanner camera (cam2) is disabled by default on the dev
-machine (only one physical webcam — see `../openbox-api/README.md`), so
-`/drop` will currently end in an "เกิดข้อผิดพลาด" (ERROR) status until a
-second camera is configured. Everything up to that point (registration,
-card check, matching logic, box assignment) works end-to-end already.
+5. **Drop off:** once `APPROVED`, send `/drop`, then a phone photo of the
+   parcel's shipping label in the chat (within `DROP_SESSION_TTL_SECONDS`,
+   5 minutes by default). The bot polls until Claude vision (via the api)
+   has read the label and matched it to a customer's reservation; confirm,
+   and the box opens for you to put the item in. Once the item is in, the
+   api sends your label photo to the customer.
 
 ## Setup
 

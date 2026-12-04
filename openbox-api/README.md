@@ -2,11 +2,11 @@
 
 The single standalone backend for the openbox smart locker. Owns the
 DB (SQLite), the HTTP API both Telegram bots call, the Claude vision
-calls, SlipOK payment verification, the scan point camera, and the STM32
+calls, SlipOK payment verification, and the STM32
 serial link — **one process, no separate "central server" + "kiosk
 client" split**. It runs on cj's dev laptop today; the same code moves
-onto the RPi unchanged later — only the `.env` values change (camera
-index, serial port).
+onto the RPi unchanged later — only the `.env` values change (serial
+port).
 
 Full system design: `~/claude/projects/openbox/LOG.txt` (2026-09-15
 entry) has the original write-up (rider ID check, 2 cameras, box flow).
@@ -16,7 +16,8 @@ entry) has the original write-up (rider ID check, 2 cameras, box flow).
 Built: customer registration + order screenshot verification + box
 reservation + SlipOK payment + pickup flow; rider registration + phone
 verification + employee-card vision check; the drop-off matching flow
-(scanner capture -> vision -> match to a reservation -> box assignment);
+(the rider's phone photo of the label -> vision -> match to a reservation
+-> box assignment);
 a serial-link module with the STM32 protocol client, auto-simulated since
 no firmware exists yet; Telegram push notifications straight from the
 api on drop-complete / pickup-complete.
@@ -26,13 +27,16 @@ Box rules (2026-12-02):
 - A shut door always locks; the weight change decides what happened
   (`doors.py`). A door left open `DOOR_OPEN_MAX_SECONDS` (600) is shut by
   the motor (`CLOSE n`).
-- The scan point (cam2, a plain USB camera with an always-on USB light) has
-  two modes (`scanner.py`): drop (a rider's `/drop`: label photo -> Claude)
-  and pickup (a customer's "รับของ": the pickup QR, read with OpenCV, no AI).
-- The pickup QR works until the parcel is really taken out.
+- No scan point since 2026-12-04. Drop: `/drop` opens a session, the rider
+  sends a phone photo of the label within `DROP_SESSION_TTL_SECONDS`
+  (`POST /drop-sessions/{id}/label`), Claude reads it, the rider confirms.
+  Once the parcel is in, that photo goes to the customer.
+- Pickup: the owner presses รับของ in the customer bot and confirms they are
+  at the cabinet (`POST /reservations/{id}/open`, only the account that
+  booked it). It can be pressed again until the parcel is really taken out.
 - Storage is free for 24 h, then 5 baht a day paid in advance
   (`POST /reservations/{id}/extend` with a slip). An owed fee has to be paid
-  before the QR opens the box; 2 days unpaid releases the box unlocked
+  before the box opens; 2 days unpaid releases the box unlocked
   (`UNLOCK n`), and it locks again once the weight shows it empty (`fees.py`).
 - Admin force-open: `POST /admin/boxes/{label}/open` with header
   `X-Admin-Key: $ADMIN_API_KEY` (off while the key is empty).
@@ -44,11 +48,8 @@ Box rules (2026-12-02):
 itself (Arduino/STM32 code — `serial_link.py` simulates every hardware
 response until real firmware exists and `STM32_SERIAL_PORT` is set).
 
-cam1 (overhead presence) is no longer started: the pickup QR replaced it.
-cam2 (the scanner camera) is disabled by default (`CAM2_INDEX=-1`) since
-the dev laptop only has one physical webcam — the code is written and
-wired in, just untested against real hardware until a second camera is
-available.
+cam1 (overhead presence) is no longer started. There is no scan point
+camera since 2026-12-04.
 
 ## Run
 
@@ -90,12 +91,11 @@ to the `claude` CLI by default — see `app/vision.py`.)
   `api`)
 - `app/slipok.py` — bank-slip verification (migrated from the old
   standalone `../slip-checker`)
-- `app/camera.py` — cam2 scan point: label capture and QR reading
-  (OpenCV); cam1 presence code kept but not started
+- `app/camera.py` — cam1 presence code, kept but not started
 - `app/serial_link.py` — STM32 UART protocol client (reader thread,
   reconnects), auto-simulated; the protocol is in its docstring
-- `app/doors.py`, `app/scanner.py`, `app/fees.py`, `app/clock.py` — door
-  session, scan point modes, storage fees, one "now" for tests
+- `app/doors.py`, `app/fees.py`, `app/clock.py` — door session, storage
+  fees, one "now" for tests
 - `app/telegram_push.py` — direct push to a customer/rider's Telegram
   chat (uses the bots' own tokens from `../.env`)
 - `app/matching.py` — fuzzy name matching (stdlib `difflib`)

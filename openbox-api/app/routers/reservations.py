@@ -1,20 +1,19 @@
-"""Customer reservation lifecycle: create -> pay (SlipOK) -> stored -> pickup by QR at the scan point.
+"""Customer reservation lifecycle: create -> pay (SlipOK) -> stored -> pickup.
 
-Pickup (cj, 2026-12-02): the customer asks the bot, gets a QR that works until the item is really
-taken out, and shows it to the scan point. Storage is free for 24 h, then a daily fee paid in advance
-(fees.py); an owed fee has to be paid before the QR opens the box."""
+Pickup (since 2026-12-04, no scan point; cj: "ใครจะเปิดก็เปิดมันต้องยืนยันด้วย user อยู่แล้ว"): the owner
+presses รับของ in the customer bot, confirms they are at the cabinet, and the box opens. Only the
+Telegram account that made the reservation can do this. Storage is free for 24 h, then a daily fee
+paid in advance (fees.py); an owed fee has to be paid before the box opens."""
 
 import asyncio
 import logging
 import json
-import secrets
 import sqlite3
 from datetime import timedelta
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
 
-from .. import camera, clock, config, db, doors, fees, scanner, serial_link, slipok, telegram_push, uploads
+from .. import clock, config, db, doors, fees, serial_link, slipok, telegram_push, uploads
 
 logger = logging.getLogger("openbox.reservations")
 
@@ -199,104 +198,54 @@ async def extend_storage(reservation_id: int, file: UploadFile = File(...), tg_u
     return {"days_added": days, **fees.info(_row_or_404(reservation_id))}
 
 
-def _ensure_code(reservation) -> str:
-    if reservation["pickup_code"] and not reservation["pickup_code_used_at"]:
-        return reservation["pickup_code"]
-    code = "OBX1:" + secrets.token_urlsafe(12)
-    with db.LOCK:
-        db.db().execute("UPDATE reservations SET pickup_code=?, pickup_code_used_at=NULL WHERE id=?",
-                        (code, reservation["id"]))
-        db.db().commit()
-    return code
-
-
-@router.post("/{reservation_id}/pickup-code")
-async def request_pickup_code(reservation_id: int, tg_user_id: int = Form(...)):
-    """The customer wants the item: hand out the pickup QR and turn the scan point to pickup mode."""
+@router.post("/{reservation_id}/open")
+async def open_for_owner(reservation_id: int, tg_user_id: int = Form(...)):
+    """The owner is at the cabinet and pressed รับของ (then confirmed): open their box."""
     reservation = _row_or_404(reservation_id)
     _owner_check(reservation, tg_user_id)
-    if reservation["status"] == "OPEN_FOR_PICKUP":
-        raise HTTPException(409, "กล่องเปิดอยู่แล้ว หยิบของแล้วปิดประตูได้เลย")
-    if reservation["status"] != "STORED":
-        raise HTTPException(409, "พัสดุนี้ไม่ได้อยู่ในตู้แล้ว กด /pickup เพื่อดูสถานะล่าสุด")
     info = fees.info(reservation)
-    if info["owed_thb"] > 0:
-        raise HTTPException(402, f"มีค่าฝากค้าง {info['owed_thb']:.0f} บาท ต้องจ่ายก่อนถึงจะเปิดกล่องได้")
-    code = _ensure_code(reservation)
-    try:
-        scanner.start_pickup_window()
-        scan = "armed"
-    except scanner.Busy:
-        scan = "busy"
-    db.log_event("pickup_code_given", json.dumps({"id": reservation_id, "scanner": scan}))
-    return {"reservation_id": reservation_id, "scanner": scan,
-            "window_seconds": config.PICKUP_SCAN_WINDOW_SECONDS, **info}
-
-
-@router.get("/{reservation_id}/pickup-qr.png")
-async def pickup_qr_png(reservation_id: int, tg_user_id: int):
-    reservation = _row_or_404(reservation_id)
-    _owner_check(reservation, tg_user_id)
-    if reservation["status"] not in ("STORED", "OPEN_FOR_PICKUP") or not reservation["pickup_code"]:
-        raise HTTPException(409, "ยังไม่มี QR สำหรับพัสดุนี้")
-    return Response(camera.make_qr_png(reservation["pickup_code"]), media_type="image/png")
-
-
-def pickup_code_ok(text: str) -> tuple[bool, str]:
-    """May this QR open a box right now? (reason is for the log)
-    Runs in the scanner thread, so the read takes db.LOCK like the writes do."""
     with db.LOCK:
-        r = db.db().execute("SELECT * FROM reservations WHERE pickup_code = ?", (text,)).fetchone()
-    if r is None:
-        return False, "unknown code"
-    if r["pickup_code_used_at"] or r["status"] == "DONE":
-        return False, "code already used"
-    if r["status"] != "STORED":
-        return False, f"reservation is {r['status']}"
-    owed = fees.info(r)["owed_thb"]
-    if owed > 0:
-        with db.LOCK:
-            tg = _customer_tg(r)
-        telegram_push.push_to_customer(tg, f"มีค่าฝากค้าง {owed:.0f} บาท กด /pickup เพื่อจ่ายก่อน แล้วค่อยสแกนใหม่")
-        return False, "fee owed"
-    return True, "ok"
-
-
-async def open_for_pickup(code: str) -> None:
-    """A valid QR was shown at the scan point: open that box and see what happens."""
-    reservation = db.db().execute("SELECT * FROM reservations WHERE pickup_code = ?", (code,)).fetchone()
-    box = _box(reservation)
-    tg = _customer_tg(reservation)
-    with db.LOCK:
+        # read and claim under one lock, so a double press opens the door only once
+        r = db.db().execute("SELECT status FROM reservations WHERE id = ?", (reservation_id,)).fetchone()
+        if r["status"] == "OPEN_FOR_PICKUP":
+            raise HTTPException(409, "กล่องเปิดอยู่แล้ว หยิบของแล้วปิดประตูได้เลย")
+        if r["status"] != "STORED":
+            raise HTTPException(409, "พัสดุนี้ไม่ได้อยู่ในตู้แล้ว กด /pickup เพื่อดูสถานะล่าสุด")
+        if info["owed_thb"] > 0:
+            raise HTTPException(402, f"มีค่าฝากค้าง {info['owed_thb']:.0f} บาท ต้องจ่ายก่อนถึงจะเปิดกล่องได้")
+        box = _box(reservation)
         db.db().execute("UPDATE boxes SET status='OPEN_FOR_PICKUP' WHERE id=?", (box["id"],))
-        db.db().execute("UPDATE reservations SET status='OPEN_FOR_PICKUP' WHERE id=?", (reservation["id"],))
+        db.db().execute("UPDATE reservations SET status='OPEN_FOR_PICKUP' WHERE id=?", (reservation_id,))
         db.db().commit()
-    db.log_event("pickup_opened", json.dumps({"reservation_id": reservation["id"], "box": box["label"]}))
-    telegram_push.push_to_customer(tg, f"🔓 เปิด {box['label']} แล้ว หยิบของแล้วปิดประตูให้สนิท")
+    db.log_event("pickup_opened", json.dumps({"reservation_id": reservation_id, "box": box["label"]}))
+    asyncio.create_task(_finish_pickup(reservation_id, box["id"], box["label"], _customer_tg(reservation)))
+    return {"status": "OPENING", "box_label": box["label"], "reservation_id": reservation_id}
 
-    result = await doors.run(box["label"])
+
+async def _finish_pickup(reservation_id: int, box_id: int, box_label: str, tg: int) -> None:
+    result = await doors.run(box_label)
 
     if result.closed and result.taken_out:
         with db.LOCK:
-            db.db().execute("UPDATE boxes SET status='FREE' WHERE id=?", (box["id"],))
-            db.db().execute("UPDATE reservations SET status='DONE', picked_up_at=?, pickup_code_used_at=? WHERE id=?",
-                            (db.now_iso(), db.now_iso(), reservation["id"]))
+            db.db().execute("UPDATE boxes SET status='FREE' WHERE id=?", (box_id,))
+            db.db().execute("UPDATE reservations SET status='DONE', picked_up_at=? WHERE id=?",
+                            (db.now_iso(), reservation_id))
             db.db().commit()
-        db.log_event("pickup_finished", json.dumps({"reservation_id": reservation["id"], "grams": result.grams}))
+        db.log_event("pickup_finished", json.dumps({"reservation_id": reservation_id, "grams": result.grams}))
         telegram_push.push_to_customer(tg, "✅ รับของเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ")
         return
 
-    # door shut but the item is still there (or the door never shut): it stays stored, the QR still works
+    # door shut but the item is still there (or the door never shut): it stays stored
     with db.LOCK:
-        db.db().execute("UPDATE boxes SET status=? WHERE id=?", ("STORED" if result.closed else "FAULT", box["id"]))
-        db.db().execute("UPDATE reservations SET status='STORED' WHERE id=?", (reservation["id"],))
+        db.db().execute("UPDATE boxes SET status=? WHERE id=?", ("STORED" if result.closed else "FAULT", box_id))
+        db.db().execute("UPDATE reservations SET status='STORED' WHERE id=?", (reservation_id,))
         db.db().commit()
     db.log_event("pickup_not_taken" if result.closed else "pickup_door_fault",
-                 json.dumps({"reservation_id": reservation["id"], "grams": result.grams, "auto_closed": result.auto_closed}))
+                 json.dumps({"reservation_id": reservation_id, "grams": result.grams, "auto_closed": result.auto_closed}))
     if result.closed:
         why = "ประตูเปิดค้างนานเกินไป ตู้ปิดและล็อกเอง" if result.auto_closed else "ประตูปิดและล็อกแล้ว"
         telegram_push.push_to_customer(
-            tg, f"{why} แต่ของยังอยู่ในกล่อง\nQR เดิมยังใช้ได้ กด /pickup แล้วสแกนใหม่เมื่อพร้อม")
+            tg, f"{why} แต่ของยังอยู่ในกล่อง\nกด /pickup แล้วกดรับของอีกครั้งเมื่อพร้อม")
     else:
         telegram_push.push_to_customer(tg, "⚠️ ประตูปิดไม่ได้ แจ้งแอดมินแล้ว ของยังอยู่ในกล่อง")
 

@@ -21,7 +21,7 @@ import random
 
 import numpy as np
 
-from shapely.geometry import LineString, MultiPoint, Point, Polygon, box as sbox
+from shapely.geometry import LineString, Point, Polygon, box as sbox
 from shapely.ops import transform, unary_union
 
 ap = argparse.ArgumentParser()
@@ -47,7 +47,6 @@ BEARING = (26.0, 10.0, 8.0)               # 6000-2RS: outside, bore, width
 TT_PIN = 11.5                             # TT gearbox: locating pin 11.5 from the shaft, shaft 10 from the gearbox end (cj)
 TOWER_IN_W, TOWER_IN_D = 184, 130         # tower inside width / depth (RPi USB plugs need ~30 mm before the back panel)
 IPAD_W, IPAD_H, IPAD_T = 178.5, 247.6, 6.1
-SCAN_FRONT, SCAN_BACK, SCAN_LEN = (170.0, 130.0), (87.0, 55.0), 110.0   # scan hood: front window w x h, back w x h, depth
 IPAD_LEG = 12.0                           # iPad stands on 2 legs this tall; the charge plug goes in between them
 IPAD_SCREEN_W, IPAD_SCREEN_H = 157.8, 227.1
 
@@ -142,7 +141,6 @@ def build():
     c2 = add("C2", "ข้างขวา ส่วนหน้า (ผนังร่วมกับเสา)", (W - T, 0, -FR), (W, TH, TZB), 0, -1, 95, "cab")
     add("C13", "ข้างขวา ส่วนหลัง", (W - T, 0, TZB), (W, HT, ZB), 0, -1, 95, "cab")
     c2.cuts.append(stadium(34, 19, 54, 19, 20))                       # door + load cell wires: under the ledge -> control bay
-    c2.cuts.append(circ(80, HT + 22, 16))                              # cam2 USB cable: cabinet roof -> iPad bay -> cable shaft
     c3 = add("C3", "หลังคา", (0, RU, -FR), (W, HT, ZB), 1, -1, 80, "cab")
     for d in doors.values():
         c3.cuts.append(circ(d["xa"], ZD, BEARING[0]))                 # 6000 bearing pressed in, 10 mm pin from the door cap
@@ -311,95 +309,10 @@ def build():
     add("K3", "ชิ้นทดสอบ ร่อง", (5100, 0, 0), (5150, T, 40), 1, -1, 60, "test")
     add("K4", "ชิ้นทดสอบ เดือย", (5110, -24, 17), (5140, T, 17 + T), 2, -1, 50, "test")
 
-    # ---------------- scan hood: a square pyramid lying on the cabinet roof, wide end to the front ----------------
-    # Two slanted sides + slanted top + back plate, glued (butt joints, no fingers: the panels are not square to the
-    # cabinet). The roof is its floor. cj glues a clear sheet over the front opening. cam2 looks out through the back
-    # plate, so the lens is SCAN_LEN behind the window.
+    # pieces off the box grid (slanted, own axes): none since the scan hood was removed (2026-12-04)
     free = []
 
-    def unit(v):
-        v = np.asarray(v, float)
-        return v / np.linalg.norm(v)
-
-    def free_piece(code, name, pts, o, u, v, holes=()):
-        u, v = unit(u), unit(v)
-        w = np.cross(u, v)                                   # thickness goes this way
-        poly = Polygon(pts)
-        for h in holes:
-            poly = poly.difference(h)
-        free.append(dict(code=code, name=name, group="cab", poly=poly, o=list(map(float, o)), u=list(u), v=list(v), w=list(w)))
-
-    (fw, fh), (bw, bh), L = SCAN_FRONT, SCAN_BACK, SCAN_LEN
-    hx = W - 100.0                                           # hood centre line (x), over the large box, clear of the bearing
-    zf, zb = -FR, -FR + L
-    ls = math.hypot((fw - bw) / 2, L)
-    lt = math.hypot(fh - bh, L)
-    d0 = (fw - bw) / 2
-    frames = {"V1": ((hx + fw / 2, HT, zf), (-d0, 0, L), (0, 1, 0)),
-              "V2": ((hx - bw / 2, HT, zb), (-d0, 0, -L), (0, 1, 0)),
-              "V3": ((hx - bw / 2, HT + bh, zb), (1, 0, 0), (0, fh - bh, -L)),
-              "V4": ((hx - bw / 2, HT, zb), (1, 0, 0), (0, 1, 0))}
-
-    def axes(code):
-        o, u, v = frames[code]
-        u, v = unit(u), unit(v)
-        return np.asarray(o, float), u, v, np.cross(u, v)
-
-    def slot(into, code, tab):
-        """Hole (or edge notch) in `into` for a tab of `code`: the tab's 6 mm prism projected onto `into`'s plane."""
-        o, u, v, w = axes(code)
-        pts = [o + a * u + b * v + c * w for a, b in tab for c in (0, T)]
-        if into == "C3":
-            return MultiPoint([(p_[0], p_[2]) for p_ in pts]).convex_hull
-        o2, u2, v2, _ = axes(into)
-        return MultiPoint([((p_ - o2) @ u2, (p_ - o2) @ v2) for p_ in pts]).convex_hull
-
-    # fingers: V1, V2, V4 tab down through the roof; V1, V2 top edges finger into V3, back ends into V4 (corner notches).
-    # V3-V4 and the front frame V5 are glued.
-    dz = T / (L / ls)                                        # tab length along a side so it passes V4's 6 mm
-    n3 = axes("V3")[3]
-    rise = T / abs(np.array([0, 1, 0]) @ n3)                 # tab height that passes V3's 6 mm, outer face flush
-    rect_ab = lambda a0, b0, a1, b1: [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
-    tabs = {"V1": [], "V2": []}
-    notches = {"V3": [], "V4": []}
-    for code, top0, top1, flip in (("V1", fh, bh, False), ("V2", bh, fh, True)):
-        A = (lambda a: ls - a) if flip else (lambda a: a)   # a measured from the front
-        edge = lambda a, top0=top0, top1=top1: top0 + (top1 - top0) * a / ls
-        for a0, a1 in ((8, 18), (62, 92)):                   # front one clear of the F2 slot in the roof
-            t = rect_ab(min(A(a0), A(a1)), -T, max(A(a0), A(a1)), 0)
-            tabs[code].append(t)
-            c3.cuts.append(slot("C3", code, t))
-        for a0, a1 in ((22, 42), (64, 84)):
-            b0, b1 = A(a0), A(a1)
-            t = [(b0, edge(b0)), (b1, edge(b1)), (b1, edge(b1) + rise), (b0, edge(b0) + rise)]
-            tabs[code].append(t)
-            notches["V3"].append(slot("V3", code, t))
-        e0, e1 = (-dz, 0) if flip else (ls, ls + dz)
-        t = rect_ab(e0, 12, e1, 40)
-        tabs[code].append(t)
-        notches["V4"].append(slot("V4", code, t))
-    v4tab = rect_ab(bw / 2 - 15, -T, bw / 2 + 15, 0)
-    c3.cuts.append(slot("C3", "V4", v4tab))
-
-    def hood_piece(code, name, pts, extra=(), holes=()):
-        o, u, v = frames[code]
-        poly = unary_union([Polygon(pts)] + [Polygon(t) for t in extra])
-        free_piece(code, name, list(poly.exterior.coords)[:-1], o, u, v, holes=list(holes))
-
-    hood_piece("V1", "ข้างกล่องสแกน ขวา", [(0, 0), (ls, 0), (ls, bh), (0, fh)], tabs["V1"])
-    hood_piece("V2", "ข้างกล่องสแกน ซ้าย", [(0, 0), (ls, 0), (ls, fh), (0, bh)], tabs["V2"])
-    hood_piece("V3", "หลังคากล่องสแกน", [(0, 0), (bw, 0), (bw + d0, lt), (-d0, lt)], holes=notches["V3"])
-    hood_piece("V4", "หลังกล่องสแกน (ติดกล้อง)", [(0, 0), (bw, 0), (bw, bh), (0, bh)], [v4tab],
-               holes=notches["V4"] + [Point(bw / 2, bh / 2).buffer(12, 32)])
-    # front frame: glued over the hood's front edges + the roof's front edge, 2.5 mm in front so the clear sheet
-    # goes in between. Opening = the window (inner faces of V1, V2; V3 underside; roof top).
-    ow, gap = 6.0, 2.5
-    fr_w, fr_h = fw + 2 * ow, (HT - RU) + fh + 12
-    free_piece("V5", "กรอบหน้ากล่องสแกน", [(0, 0), (fr_w, 0), (fr_w, fr_h), (0, fr_h)],
-               (hx - fw / 2 - ow, RU, zf - gap - T), (1, 0, 0), (0, 1, 0),
-               holes=[sbox(ow + T, HT - RU, fr_w - ow - T, HT - RU + fh)])
-
-    dims = dict(W=W, BT=BT, FU=FU, FT=FT, RU=RU, HT=HT, ZB=ZB, TH=TH, TX1=TX1, TZB=TZB, doors=doors, free=free, hx=hx,
+    dims = dict(W=W, BT=BT, FU=FU, FT=FT, RU=RU, HT=HT, ZB=ZB, TH=TH, TX1=TX1, TZB=TZB, doors=doors, free=free,
                 DY0=DY0, DY1=DY1, ZD=ZD, RH=RH, XC=XC, ZC=ZC, Y_SH=Y_SH,
                 TW0=TW0, TW1=TW1, TXC=TXC, RPI=RPI, DX0=DX0, DX1=DX1)
     return P, dims
@@ -940,20 +853,10 @@ def parts3d(d):
          on="W3, W8")
     # cj's USB webcams: head 71 x 39 x 22, gooseneck 135, cone base 60 high (base width not measured: ~90 assumed)
     CW, CH, CT, NECK, BASE_H, BASE_R = 71.0, 39.0, 22.0, 135.0, 60.0, 45.0
-    HT_, hx = d["HT"], d["hx"]
-    zb_ = -FR + SCAN_LEN + T                                   # back face of the hood's back plate V4
-    cy_ = HT_ + SCAN_BACK[1] / 2                               # lens height (centre of V4)
-    part("cam2", "กล้อง cam2 (จุดสแกน: ฉลากพัสดุ และ QR รับของ)", "กล่องสแกน", "cam",
-         [B(hx - CW / 2, cy_ - CH / 2, zb_, hx + CW / 2, cy_ + CH / 2, zb_ + CT),
-          B(hx - 8, cy_ - 8, zb_ - 4, hx + 8, cy_ + 8, zb_, "dark")],          # lens in the 24 mm hole
-         "เว็บแคม USB ที่มีอยู่ ถอดขาคองูออก ติดหัวกล้องหลังแผ่น V4 ให้เลนส์ตรงรู 24 มม. (กาวร้อนหรือเทปโฟม) มองออกทางปากกล่องด้านหน้า "
-         f"เลนส์ห่างแผ่นใสราว {SCAN_LEN / 10:.0f} ซม. หมุนเลนส์ตั้งโฟกัสที่ระยะนี้ ไฟ LED ในตัวกล้องส่องฉลาก "
-         "ไรเดอร์ยื่นฉลากพัสดุแนบแผ่นใส ลูกค้ายื่นจอมือถือที่มี QR แนบแผ่นใส "
-         "สาย USB วิ่งบนหลังคาตู้ เข้าเสาทางรู 16 มม. ใน C2 แล้วลงรูช่องสายไป RPi", on="V4", approx=True)
     part("cam1", "กล้อง cam1 (มองหน้าตู้)", "บนเสา", "cam",
          [CY(TXC, 40, BASE_R, TH, TH + BASE_H, "dark"), CY(TXC, 40, 4, TH + BASE_H, TH + BASE_H + NECK, "dark"),
           B(TXC - CW / 2, TH + BASE_H + NECK, 40 - CT / 2, TXC + CW / 2, TH + BASE_H + NECK + CH, 40 + CT / 2)],
-         "เว็บแคม USB ตัวเดียวกับ cam2 (หัว 7.1 x 3.9 x 2.2 ซม. คอ 13.5 ซม. ฐานทรงกรวยสูง 6 ซม.) ตั้งบนหลังคาเสาด้วยขาตั้งของมันเอง "
+         "เว็บแคม USB ที่มีอยู่ (หัว 7.1 x 3.9 x 2.2 ซม. คอ 13.5 ซม. ฐานทรงกรวยสูง 6 ซม.) ตั้งบนหลังคาเสาด้วยขาตั้งของมันเอง "
          "ดัดคอให้มองหน้าตู้ สาย USB วิ่งบนหลังคาไปลงรูช่องสาย",
          on="W5", approx=True)
     part("strip", "ปลั๊กพ่วง + อะแดปเตอร์ 3 ตัว", "นอกตู้", "dark",
@@ -998,11 +901,6 @@ def parts3d(d):
          [(TXC, TH + 4, -5), (TXC, TH + 4, 50), (TW1 - 22, TH + 4, 55), (TW1 - 22, yb + 36, 55), (TW1 - 22, yb + 30, 92),
           (rx + 42, yb + 11, 92), (rx + 42, yb + 11, rz + 88)],
          "บนหลังคาเสา ลงรูช่องสายผ่าน W5, W3 แล้วเสียบ USB ของ RPi จากด้านหลัง", 1.6)
-    wire("usb2", "USB: cam2 ไป RPi", "usb",
-         [(hx + CW / 2 - 4, cy_, zb_ + CT / 2), (hx + CW / 2 + 8, HT_ + 4, zb_ + CT / 2), (W - 20, HT_ + 4, 80), (W - 8, HT_ + 22, 80),
-          (W + 10, HT_ + 22, 80), (TW1 - 28, HT_ + 22, 52),
-          (TW1 - 28, yb + 26, 52), (TW1 - 28, yb + 26, 92), (rx + 18, yb + 11, 92), (rx + 18, yb + 11, rz + 88)],
-         "จากหลังกล่องสแกนวิ่งบนหลังคาตู้ ลอดรูใน C2 เข้าช่อง iPad ด้านหลัง ลงรูช่องสายใน W3 ไป RPi", 1.6)
     return parts, wires
 
 

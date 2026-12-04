@@ -4,8 +4,8 @@
 Runs the real openbox-api and both real Telegram bots, and fakes everything around them:
   - a Telegram Bot API server (the bots poll it, the api pushes to it); the page plays the customer and the rider
   - the STM32 board on a pseudo-terminal (firmware.py), so the api's real pyserial code is used
-  - the scan point camera (drop mode: a parcel label; pickup mode: the QR from the customer chat),
-    Claude vision and SlipOK: no AI or SlipOK is called, each photo carries the answer chosen when it was sent
+  - Claude vision and SlipOK: no AI or SlipOK is called, each photo carries the answer chosen when it was sent
+    (the rider's parcel label photo too: there is no scan point since 2026-12-04)
   - the clock: can be moved forward to try the storage fee and unpaid-box rules
   - the people at the cabinet: put / take a parcel, push a door shut, pull a locked door
 
@@ -42,11 +42,10 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=4034)
 ap.add_argument("--api-port", type=int, default=4035)
 ap.add_argument("--run-dir", default=str(HERE / "run"))
-ap.add_argument("--drop-ttl", type=int, default=300, help="seconds the scanner waits for a label")
+ap.add_argument("--drop-ttl", type=int, default=300, help="seconds a rider has to send the label photo after /drop")
 ap.add_argument("--door-max", type=float, default=60,
                 help="seconds before the motor shuts an open door (the real cabinet uses 600)")
 ap.add_argument("--weight-wait", type=float, default=8)
-ap.add_argument("--scan-window", type=float, default=600, help="seconds pickup mode stays on")
 args = ap.parse_args()
 
 SIM = f"http://127.0.0.1:{args.port}"
@@ -242,9 +241,6 @@ async def bot_api(token: str, method: str, request: Request):
         bot.files[fid] = data
         inline = apply_markup(bot, p.get("reply_markup"))
         m = add_message(bot, "bot", text=None, file_id=fid, caption=p.get("caption"), inline=inline)
-        if bot.key == "customer" and data[:4] == b"\x89PNG":
-            last_qr["png"] = data
-            last_qr["all"].append(data)
         return tg_ok(tg_message(bot, m))
     if method == "editMessageText":
         m = find_msg(bot, p["message_id"])
@@ -374,78 +370,9 @@ async def chat_press(chat: str, request: Request):
 
 
 # =====================================================================================
-# the cabinet: scan point, doors, parcels, clock
+# the cabinet: doors, parcels, clock
 # =====================================================================================
-scanner = {"armed": False, "mode": None, "until": 0.0, "fut": None, "last": None}
-last_qr = {"png": None, "all": []}  # QR photos the customer bot sent (newest in png)
 clock_state = {"offset": 0.0}
-SCAN_MODE_TH = {"drop": "รับฉลากพัสดุ", "pickup": "รับ QR"}
-
-
-@app.post("/sim/scanner/arm")
-async def scanner_arm(request: Request):
-    """Called by openbox-api's scan point camera. Waits for a label (drop mode) or a QR held up
-    (pickup mode), or the timeout."""
-    body = await request.json()
-    timeout = float(body.get("timeout", 60))
-    mode = body.get("mode", "drop")
-    fut = asyncio.get_running_loop().create_future()
-    was = scanner["armed"] and scanner["mode"] == mode
-    scanner.update(armed=True, mode=mode, until=time.time() + timeout, fut=fut)
-    if not was:
-        note("scanner", f"จุดสแกนเปิดโหมด{SCAN_MODE_TH[mode]}")
-    try:
-        got = await asyncio.wait_for(fut, timeout)
-    except asyncio.TimeoutError:
-        note("scanner", f"หมดเวลาโหมด{SCAN_MODE_TH[mode]}")
-        scanner.update(armed=False, mode=None, fut=None)
-        return {"timeout": True}
-    scanner.update(armed=False, fut=None)       # mode stays shown until the api arms again or the time runs out
-    if mode == "pickup":
-        return {"png_hex": got.hex()}
-    scanner["mode"] = None
-    return {"jpeg_hex": make_jpeg(got).hex()}
-
-
-@app.post("/sim/scanner/label")
-async def scanner_label(request: Request):
-    desc = {"sim": "label", **(await request.json())}
-    fut = scanner["fut"]
-    if not scanner["armed"] or scanner["mode"] != "drop" or fut is None or fut.done():
-        raise HTTPException(409, "จุดสแกนไม่ได้รอฉลากอยู่ (ไรเดอร์ต้องส่ง /drop ก่อน)")
-    fut.set_result(desc)
-    note("scanner", f"แปะฉลาก ผู้รับ {desc.get('recipient_name') or '-'} ({'อ่านออก' if desc.get('ok') else 'อ่านไม่ออก'})")
-    return {"ok": True}
-
-
-def _qr_png(text: str) -> bytes:
-    m = cv2.QRCodeEncoder.create().encode(text)
-    img = cv2.copyMakeBorder(cv2.resize(m, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST),
-                             32, 32, 32, 32, cv2.BORDER_CONSTANT, value=255)
-    return cv2.imencode(".png", img)[1].tobytes()
-
-
-@app.post("/sim/scanner/qr")
-async def scanner_qr(request: Request):
-    """Hold a QR up to the scan point: the newest one from the customer chat, or a made-up one."""
-    which = (await request.json()).get("which", "latest")
-    if which == "latest":
-        if last_qr["png"] is None:
-            raise HTTPException(409, "ลูกค้ายังไม่ได้รับ QR (กด /pickup แล้วกดรับของก่อน)")
-        png = last_qr["png"]
-    elif which == "first":
-        if not last_qr["all"]:
-            raise HTTPException(409, "ลูกค้ายังไม่ได้รับ QR")
-        png = last_qr["all"][0]
-    else:
-        png = _qr_png("OBX1:not-a-real-code")
-    fut = scanner["fut"]
-    if not scanner["armed"] or scanner["mode"] != "pickup" or fut is None or fut.done():
-        raise HTTPException(409, "จุดสแกนไม่ได้อยู่ในโหมดรับ QR (ลูกค้าต้องกดรับของในบอทก่อน)")
-    fut.set_result(png)
-    scanner["last"] = None
-    note("scanner", "ส่อง QR " + {"latest": "จากแชทลูกค้า", "first": "ใบแรกของลูกค้า"}.get(which, "ปลอม"))
-    return {"ok": True}
 
 
 DOOR_NAME = {"S": "ประตูเล็ก (box-2)", "L": "ประตูใหญ่ (box-1)"}
@@ -520,11 +447,6 @@ async def api_note(request: Request):
         r = d["result"]
         passed = next((v for k, v in r.items() if k.startswith("is_")), False)
         note("ai", f"แทน AI: อ่านรูป{PHOTO_TH.get(d['kind'], d['kind'])} {'ผ่าน' if passed else 'ไม่ผ่าน'}")
-    elif b["kind"] == "qr":
-        note("scanner", "อ่าน QR ไม่ออก" if not d["read"] else ("QR ถูกต้อง เปิดกล่อง" if d["ok"] else "QR ใช้ไม่ได้ (ไม่มีอยู่จริง ใช้ไปแล้ว หรือยังค้างค่าฝาก)"))
-        scanner["last"] = "ok" if d["ok"] else ("unread" if not d["read"] else "refused")
-        if d["ok"]:
-            scanner.update(mode=None, until=0.0)
     elif b["kind"] == "slipok":
         note("ai", f"แทน SlipOK: {'สลิปผ่าน' if d['status'] == 200 else 'สลิปไม่ผ่าน'}")
     return {"ok": True}
@@ -543,7 +465,7 @@ def start_children() -> None:
     cmds = {
         "api": [str(py_api), str(HERE / "run_api.py"), "--port", str(args.api_port), "--sim", SIM, "--serial", fw.port,
                 "--run-dir", str(RUN), "--drop-ttl", str(args.drop_ttl), "--door-max", str(args.door_max),
-                "--weight-wait", str(args.weight_wait), "--scan-window", str(args.scan_window)],
+                "--weight-wait", str(args.weight_wait)],
         "customer-bot": [str(OPENBOX / "telegram-bot" / "venv" / "bin" / "python"), str(HERE / "run_bot.py"),
                          "customer", "--sim", SIM, "--api", API],
         "courier-bot": [str(OPENBOX / "courier-bot" / "venv" / "bin" / "python"), str(HERE / "run_bot.py"),
@@ -606,11 +528,6 @@ def reset_state() -> None:
     bump()
     fw.reset()
     sim_log.clear()
-    fut = scanner["fut"]
-    if fut and not fut.done():
-        fut.cancel()
-    scanner.update(armed=False, mode=None, fut=None, last=None)
-    last_qr.update(png=None, all=[])
     clock_state["offset"] = 0.0
 
 
@@ -705,7 +622,7 @@ def db_snapshot() -> dict:
             "boxes": q("SELECT id, label, size, status FROM boxes ORDER BY id"),
             "reservations": q("SELECT r.id, r.status, r.box_size, r.box_id, r.recipient_name, r.tracking_no, "
                               "r.phone_last4, r.order_id, r.amount_due_thb, r.stored_at, r.paid_until, "
-                              "r.pickup_code IS NOT NULL AS has_qr, r.pickup_code_used_at, c.name AS customer "
+                              "r.picked_up_at, c.name AS customer "
                               "FROM reservations r JOIN customers c ON c.id = r.customer_id ORDER BY r.id DESC LIMIT 12"),
             "riders": q("SELECT tg_user_id, name, phone, company, status, card_reason FROM riders ORDER BY id"),
             "customers": q("SELECT tg_user_id, name, student_code FROM customers ORDER BY id"),
@@ -725,10 +642,7 @@ def chats_snapshot() -> dict:
 
 
 def snapshot(full: bool) -> dict:
-    left = max(0, round(scanner["until"] - time.time()))
     s = {"t": time.time(), "fw": fw.snapshot(), "clock_hours": clock_state["offset"] / 3600,
-         "scanner": {"armed": scanner["armed"], "mode": scanner["mode"] if left else None, "left": left,
-                     "last": scanner["last"], "has_qr": last_qr["png"] is not None},
          "procs": {n: p.poll() is None for n, p in procs.items()},
          "polling": {k: b.polling() for k, b in BOTS.items()}}
     if full:

@@ -18,10 +18,11 @@ which owns the DB, Claude vision calls, and SlipOK verification. Flow:
        message itself once that happens — see telegram_push.py in the
        api — this bot doesn't need to poll for it).
     3. /pickup once the api shows a STORED reservation: shows the storage
-       fee status. "รับของ" sends a QR that stays valid until the item is
-       really taken out and turns the scan point to pickup mode; the
-       customer shows it to the scan point and the box opens. An owed fee
-       has to be paid first ("ต่อเวลาฝาก" -> next photo is that slip).
+       fee status. "รับของ" asks "are you at the cabinet?"; on yes the box
+       opens (only the account that booked it can do this, no QR or scan
+       point since 2026-12-04). An owed fee has to be paid first
+       ("ต่อเวลาฝาก" -> next photo is that slip). When the rider drops the
+       parcel, the api sends the rider's label photo here.
 
 No token is hardcoded. It is read from ../.env (see ../.env.example for
 the expected keys) - shared with the other openbox sub-projects.
@@ -175,29 +176,38 @@ async def handle_pickup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def handle_pickup_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """รับของ: ask first, so a press from home does not open the box with nobody there."""
     query = update.callback_query
     if query is None or update.effective_user is None:
         return
     await query.answer()
-    user_id = update.effective_user.id
+    reservation_id = int(query.data.split("_", 1)[1])
+    buttons = [InlineKeyboardButton("อยู่หน้าตู้แล้ว เปิดเลย", callback_data=f"pickopen_{reservation_id}"),
+               InlineKeyboardButton("ยังไม่ถึง", callback_data=f"pickwait_{reservation_id}")]
+    await query.edit_message_text("อยู่หน้าตู้แล้วใช่ไหม? กล่องจะเปิดทันทีที่กด และปิดเองถ้าเปิดค้างนานเกินไป",
+                                  reply_markup=InlineKeyboardMarkup([buttons]))
+
+
+async def handle_pickup_open(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if query is None or update.effective_user is None:
+        return
+    await query.answer()
     reservation_id = int(query.data.split("_", 1)[1])
     try:
-        got = await api_client.request_pickup_code(reservation_id, user_id)
-        png = await api_client.get_pickup_qr_png(reservation_id, user_id)
+        got = await api_client.open_box(reservation_id, update.effective_user.id)
     except api_client.ApiError as e:
-        await edit_text_safe(query, f"⚠️ ขอ QR ไม่สำเร็จ: {e.detail}")
+        await edit_text_safe(query, f"⚠️ เปิดกล่องไม่สำเร็จ: {e.detail}")
         return
-    if got["scanner"] == "busy":
-        await edit_text_safe(query, "จุดสแกนกำลังรับพัสดุจากไรเดอร์อยู่ รอสักครู่แล้วกดรับของใหม่")
+    await edit_text_safe(query, f"🔓 กำลังเปิด {got['box_label']} หยิบของแล้วปิดประตูให้สนิท")
+
+
+async def handle_pickup_wait(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if query is None:
         return
-    minutes = round(got["window_seconds"] / 60)
-    await edit_text_safe(query, "ส่ง QR ให้แล้ว ด้านล่างนี้")
-    await context.bot.send_photo(
-        chat_id=update.effective_chat.id,
-        photo=png,
-        caption=(f"เอา QR นี้ไปส่องที่จุดสแกนหน้าตู้ภายใน {minutes} นาที กล่องจะเปิดเอง\n"
-                 "QR ใช้ได้จนกว่าจะหยิบของออก ถ้าเลยเวลาแล้วกด /pickup ใหม่"),
-    )
+    await query.answer()
+    await edit_text_safe(query, "ได้เลย มาถึงตู้แล้วกด /pickup แล้วกดรับของอีกครั้ง")
 
 
 async def handle_extend_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -490,6 +500,8 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(handle_order_retry, pattern="^orderretry$"))
     application.add_handler(CallbackQueryHandler(handle_box_size_choice, pattern="^boxsize_"))
     application.add_handler(CallbackQueryHandler(handle_pickup_button, pattern="^pickup_"))
+    application.add_handler(CallbackQueryHandler(handle_pickup_open, pattern="^pickopen_"))
+    application.add_handler(CallbackQueryHandler(handle_pickup_wait, pattern="^pickwait_"))
     application.add_handler(CallbackQueryHandler(handle_extend_button, pattern="^extend_"))
     application.add_handler(
         MessageHandler(filters.ALL & ~filters.PHOTO & ~filters.COMMAND, handle_other_messages)
