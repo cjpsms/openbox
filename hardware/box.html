@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>กล่องเก็บของ openbox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">
+{"imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<!-- box pieces: written by cutfiles.py -->
+<script src="cut/box-data.js"></script>
+<style>
+/* same palette and fonts as model.html */
+:root{
+  --ink:#0D1233; --muted:#4A5179; --paper:#F8F9FF; --ice:#EAEEFF; --cobalt:#2547F5; --sun:#FFD43B; --kraft:#E9B25A;
+  --line:rgba(13,18,51,.14);
+  --display:"Bai Jamjuree","IBM Plex Sans Thai",system-ui,sans-serif;
+  --body:"IBM Plex Sans Thai",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--body);background:var(--paper);color:var(--ink);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.app{display:grid;grid-template-columns:320px 1fr;height:100vh}
+aside{overflow-y:auto;border-right:1px solid var(--line);padding:22px 18px 40px}
+main{position:relative;min-width:0;min-height:0}
+#view{position:absolute;inset:0}
+#view canvas{display:block;touch-action:none}
+h1{font:700 23px/1.2 var(--display)}
+.lead{color:var(--muted);margin-top:8px;font-size:14px}
+h2{font:600 13px/1.3 var(--display);color:var(--muted);margin:22px 0 8px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 12px;min-height:44px;font-size:14px}
+button:hover{border-color:var(--cobalt)}
+button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+ul{list-style:none}
+li{display:flex;gap:10px;align-items:baseline;padding:5px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.tag{font:600 12px/1 var(--body);background:var(--kraft);padding:4px 6px;border-radius:3px;flex:none}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+#status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 16px var(--display);color:var(--muted);padding:24px;text-align:center}
+#status[hidden]{display:none}
+#status.err{color:#B42318}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 60vh;height:auto}
+  aside{border-right:0;border-bottom:1px solid var(--line);padding:18px 16px}
+  main{height:60vh}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>กล่องเก็บของ</h1>
+    <p class="lead" id="lead">ทำจากเศษไม้ที่เหลือจากการตัดตู้ ลากเพื่อหมุน เลื่อนล้อหรือถ่างนิ้วเพื่อซูม</p>
+    <h2>ฝา</h2>
+    <div class="btns">
+      <button id="lidBtn" aria-pressed="false">เปิดฝา</button>
+      <button id="apartBtn" aria-pressed="false">แยกชิ้น</button>
+    </div>
+    <h2>ชิ้นส่วน</h2>
+    <ul id="parts"></ul>
+    <p class="note">ประกอบพื้นกับผนังด้วยเดือยแล้วทากาว ทากาวกรอบ R7 ไว้กลางใต้ฝา R6 ให้ห่างขอบฝาเท่ากันทุกด้าน กรอบจะลงไปอยู่ในกล่องพอดี ฝาจึงยกเปิดได้แต่ไม่เลื่อนหลุด</p>
+  </aside>
+  <main>
+    <div id="view"></div>
+    <p id="status">กำลังโหลด...</p>
+  </main>
+</div>
+<script type="module">
+const statusEl = document.getElementById('status');
+const fail = m => { statusEl.hidden = false; statusEl.textContent = m; statusEl.classList.add('err'); };
+const B = window.BOX;
+let THREE, OrbitControls;
+if (!B) fail('ไม่พบข้อมูลกล่อง (cut/box-data.js) ให้รัน cutfiles.py ก่อน');
+else {
+  try {
+    THREE = await import('three');
+    ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+  } catch (e) { fail('โหลดไลบรารี 3 มิติไม่ได้ หน้านี้ต้องต่ออินเทอร์เน็ตตอนเปิด'); }
+  if (THREE) { try { start(); } catch (e) { console.error(e); fail('เปิดโมเดลไม่ได้ (เบราว์เซอร์นี้อาจปิด WebGL อยู่)'); } }
+}
+
+function start() {
+  const [W, H, D] = B.size;
+  document.getElementById('lead').textContent =
+    `ขนาดด้านนอก ${W / 10} x ${D / 10} x ${H / 10} ซม. ทำจากเศษไม้ที่เหลือจากการตัดตู้ ลากเพื่อหมุน เลื่อนล้อหรือถ่างนิ้วเพื่อซูม`;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const host = document.getElementById('view');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  host.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#F8F9FF');
+  const camera = new THREE.PerspectiveCamera(32, 1, 5, 5000);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = !reduced;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8f97bd, 1.5));
+  const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(-300, 600, 500); scene.add(key);
+
+  const wood = new THREE.MeshStandardMaterial({ color: '#D7B78A', roughness: 0.9 });
+  const lidWood = new THREE.MeshStandardMaterial({ color: '#E7D1AC', roughness: 0.9 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: '#5B4630', transparent: true, opacity: 0.6 });
+  const axis = k => k === 0 ? [1, 0, 0] : k === 1 ? [0, 1, 0] : [0, 0, -1];
+  function flipWinding(g) {
+    for (const name of ['position', 'normal', 'uv']) {
+      const at = g.getAttribute(name); if (!at) continue;
+      const s = at.itemSize, a = at.array;
+      for (let i = 0; i < at.count; i += 3) for (let k = 0; k < s; k++) {
+        const i1 = (i + 1) * s + k, i2 = (i + 2) * s + k, t = a[i1]; a[i1] = a[i2]; a[i2] = t;
+      }
+      at.needsUpdate = true;
+    }
+  }
+  function plateGeom(p) {
+    const shape = new THREE.Shape(p.outer.map(([a, b]) => new THREE.Vector2(a, b)));
+    for (const h of p.holes) shape.holes.push(new THREE.Path(h.map(([a, b]) => new THREE.Vector2(a, b))));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: p.t, bevelEnabled: false, curveSegments: 6 });
+    const c = axis(p.pq[0]), d = axis(p.pq[1]), n = axis(p.n);
+    const m = new THREE.Matrix4().set(c[0], d[0], n[0], n[0] * p.lo, c[1], d[1], n[1], n[1] * p.lo,
+                                      c[2], d[2], n[2], n[2] * p.lo, 0, 0, 0, 1);
+    g.applyMatrix4(m);
+    if (m.determinant() < 0) flipWinding(g);
+    return g;
+  }
+
+  // everything centred on the box; the lid group moves
+  const root = new THREE.Group(); root.position.set(-B.x0 - W / 2, 0, D / 2); scene.add(root);
+  const lid = new THREE.Group(); root.add(lid);
+  const apart = {};                                  // exploded-view offsets per piece (model x, y, z)
+  const OUT = { R1: [0, -45, 0], R2: [0, 0, -45], R3: [0, 0, 45], R4: [-45, 0, 0], R5: [45, 0, 0], R6: [0, 70, 0], R7: [0, 30, 0] };
+  const list = document.getElementById('parts');
+  for (const p of B.plates) {
+    const g = plateGeom(p);
+    const mesh = new THREE.Mesh(g, p.lid ? lidWood : wood);
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), edgeMat));
+    (p.lid ? lid : root).add(mesh);
+    apart[p.code] = mesh;
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="tag">${p.code}</span><span>${p.name}</span>`;
+    list.appendChild(li);
+  }
+
+  let open = 0, sep = 0, tOpen = 0, tSep = 0;
+  const lidBtn = document.getElementById('lidBtn'), apartBtn = document.getElementById('apartBtn');
+  lidBtn.onclick = () => { tOpen = tOpen ? 0 : 1; lidBtn.setAttribute('aria-pressed', !!tOpen); lidBtn.textContent = tOpen ? 'ปิดฝา' : 'เปิดฝา'; };
+  apartBtn.onclick = () => { tSep = tSep ? 0 : 1; apartBtn.setAttribute('aria-pressed', !!tSep); };
+
+  // address options (for saved pictures): ?open=1&apart=1
+  const q = new URLSearchParams(location.search);
+  if (q.get('open') === '1') lidBtn.onclick();
+  if (q.get('apart') === '1') apartBtn.onclick();
+  if (q.has('open') || q.has('apart')) { open = tOpen; sep = tSep; }
+
+  camera.position.set(260, 230, 330);
+  controls.target.set(0, H / 2, 0);
+  function resize() {
+    const w = host.clientWidth, h = host.clientHeight;
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(host); resize();
+  statusEl.hidden = true;
+
+  (function loop() {
+    const a = reduced ? 1 : 0.12;
+    open += (tOpen - open) * a; sep += (tSep - sep) * a;
+    // closed: the lid rests on the walls (data draws it lifted by lid_drop); open: lifted and tipped back
+    lid.position.set(0, -B.lid_drop + open * 70, -open * 25);
+    lid.rotation.x = -open * 0.25;
+    for (const [code, m] of Object.entries(apart)) {
+      const o = OUT[code] || [0, 0, 0];
+      m.position.set(o[0] * sep, o[1] * sep, -o[2] * sep);
+    }
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  })();
+}
+</script>
+</body>
+</html>

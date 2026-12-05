@@ -966,6 +966,22 @@ def write_model(P, d):
         f.write("// written by cutfiles.py, regenerate instead of editing\nwindow.MODEL = "
                 + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
+    # the spare box on its own (box.html): moved to the origin, lid drawn resting on the walls
+    bw, bd, bh = SPARE_BOX
+    box = []
+    for p in P:
+        if p.group != "box":
+            continue
+        ring = lambda r: [[round(a, 2), round(b, 2)] for a, b in list(r.coords)[:-1]]
+        lid = p.code in ("R6", "R7")
+        box.append(dict(code=p.code, name=p.name, lid=lid, n=p.n, pq=list(p.pq), lo=round(p.lo[p.n], 3),
+                        t=round(p.hi[p.n] - p.lo[p.n], 3), outer=ring(p.world.exterior),
+                        holes=[ring(h) for h in p.world.interiors]))
+    with open(f"{args.out}/box-data.js", "w") as f:
+        f.write("// written by cutfiles.py, regenerate instead of editing\nwindow.BOX = "
+                + json.dumps(dict(plates=box, size=[bw, bh, bd], x0=6000.0, lid_drop=40.0, t=T),
+                             ensure_ascii=False, separators=(",", ":")) + ";\n")
+
 
 def write_preview(items, sheets):
     S = 1.0
