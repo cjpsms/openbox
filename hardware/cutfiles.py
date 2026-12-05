@@ -150,8 +150,10 @@ def build():
     c6 = add("C6", "ขอบล่างหน้า (ยึดกลไกประตู)", (0, LEG, -FR), (W, BT, 70), 1, -1, 60, "cab")
     for k, d in doors.items():
         xa = d["xa"]
-        c6.cuts.append(circ(xa, ZD, 14))                              # TT shaft + printed hub collar
-        c6.cuts.append(stadium(xa, ZD + TT_PIN - 1.5, xa, ZD + TT_PIN + 1.5, 5))   # TT locating pin, slides +-1.5
+        # TT shaft + printed hub collar (14) and the TT locating pin slot (slides +-1.5) as one keyhole:
+        # kept apart they left a 0.6 mm wood bridge that burns or snaps when cut
+        c6.cuts.append(unary_union([circ(xa, ZD, 14), stadium(xa, ZD + TT_PIN - 1.5, xa, ZD + TT_PIN + 1.5, 5),
+                                    rect(xa - 2.5, ZD, xa + 2.5, ZD + TT_PIN)]))
         mod(c6, xa + 10, -1, xa + 50, 15, "SW")                        # limit switch board, foam tape, lever faces the door
         c6.cuts.append(circ(xa + 56, 7, 8))                             # limit switch wires down
         s = d["lock"]
@@ -297,7 +299,8 @@ def build():
         f = add(f"S{i + 3}", "ผนังหน้าโซลินอยด์", (kx - 11, 19 - T, 6 - T), (kx + 11, BT, 6), 2, -1, 26, "mech")
         f.cuts.append(circ(kx, 25.5, 10))                               # push rod + acorn nut
         r_ = add(f"S{i + 5}", "ผนังหลังโซลินอยด์", (kx - 11, 19 - T, 36.5), (kx + 11, BT, 36.5 + T), 2, -1, 26, "mech")
-        r_.cuts.append(circ(kx, 25.5, 12))                              # plunger + spring
+        # plunger + spring; open to the bottom edge so no 0.6 mm bridge is left above the S1 joint
+        r_.cuts.append(unary_union([circ(kx, 25.5, 12), rect(kx - 6, 19 - T - 1, kx + 6, 25.5)]))
     # wire bundle combs: the bundle is threaded through, no ties
     dS, dL = doors["S"], doors["L"]
     for i, x in enumerate((dS["xa"] + 60, dS["lock"] - 15, dL["xa"] + 45, dL["kick"] - 50, dL["lock"] + 4)):
