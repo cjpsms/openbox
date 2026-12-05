@@ -1,5 +1,5 @@
-"""Signs cut from the leftover wood (cj, 2026-12-04): a size plate for each box, an "openbox" plate
-shaped as a rounded square, and a round "cj" key ring.
+"""Signs cut from the leftover wood (cj, 2026-12-04/05): a "ช่องที่ n" plate for each door and an
+"openbox" plate shaped as a rounded square.
 
 Each sign is a flat piece: an outline to cut (with holes), letters to fill-engrave (closed outlines,
 layer FILL) and thin lines to engrave (layer MARK). Coordinates are mm, y up, readable from the side
@@ -9,17 +9,18 @@ Letters come from fonts on this machine through fontTools (no shaping: Thai mark
 draws them, which is fine for the short words used here).
 """
 
-import math
 
 from fontTools.pens.basePen import BasePen
 from fontTools.ttLib import TTCollection, TTFont
 from shapely.affinity import scale as sscale, translate
-from shapely.geometry import LineString, Point, Polygon, box as sbox
+from shapely.geometry import Polygon, box as sbox
 from shapely.ops import unary_union
 
 INTER = "/usr/share/fonts/inter/Inter.ttc"
-INTER_DISPLAY_BLACK, INTER_BLACK_ITALIC, INTER_EXTRABOLD = 18, 2, 16
+INTER_DISPLAY_BLACK, INTER_EXTRABOLD = 18, 16
 THAI = "/usr/share/fonts/noto/NotoSansThai-ExtraBold.ttf"
+TONE = "\u0e48\u0e49\u0e4a\u0e4b"                          # ่ ้ ๊ ๋
+UPPER_VOWEL = "\u0e31\u0e34\u0e35\u0e36\u0e37\u0e47"      # ั ิ ี ึ ื ็
 
 _fonts = {}
 
@@ -72,7 +73,7 @@ def text(s, path, index=None, height=10.0, tracking=0.0):
     """Filled outline of s (a shapely geometry), baseline at y=0, starting at x=0.
     height = cap height in mm (from the font's OS/2 table). tracking = extra mm between letters.
     A character the font lacks (digits and Latin in the Thai font) comes from Inter ExtraBold."""
-    shapes, x = [], 0.0
+    shapes, x, prev = [], 0.0, None
     for ch in s:
         for fp, fi in ((path, index), (INTER, INTER_EXTRABOLD)):
             f = _font(fp, fi)
@@ -92,7 +93,15 @@ def text(s, path, index=None, height=10.0, tracking=0.0):
             glyph = p if glyph is None else glyph.symmetric_difference(p)
         adv = f["hmtx"][name][0] * k
         if glyph is not None and not glyph.is_empty:
-            shapes.append(translate(sscale(glyph, k, k, origin=(0, 0)), x, 0))
+            g = translate(sscale(glyph, k, k, origin=(0, 0)), x, 0)
+            # a tone mark over an upper vowel (ที่): the font lifts it with GPOS, which is not applied here,
+            # so lift it to sit just above the vowel
+            if ch in TONE and prev is not None and prev[0] in UPPER_VOWEL:
+                lift = prev[1].bounds[3] + height * 0.08 - g.bounds[1]
+                if lift > 0:
+                    g = translate(g, 0, lift)
+            shapes.append(g)
+            prev = (ch, g)
         x += adv + (tracking if adv else 0)
     return unary_union(shapes)
 
@@ -128,32 +137,12 @@ def signs(sizes):
     word = unary_union([translate(w1, 0, 0), translate(w2, 0, -(w1.bounds[3] - w1.bounds[1]) - 6)])
     out.append(("X1", "ป้าย openbox", plate, place(word, S / 2, S / 2), []))
 
-    # size plates, one per box (box-1 = large door, box-2 = small door)
+    # box plates, one per door (box-1 = large door, box-2 = small door): just "ช่องที่ n" (cj, 2026-12-05)
     PW, PH = 140.0, 40.0
-    for code, n, nm in (("X2", 1, "ใหญ่"), ("X3", 2, "เล็ก")):
-        w, d, h = sizes[n]
+    for code, n in (("X2", 1), ("X3", 2)):
         plate = rrect(PW, PH, 6)
-        num = place(text(str(n), INTER, INTER_DISPLAY_BLACK, 26), 20, PH / 2)
-        title = text(f"ช่อง {n} {nm}", THAI, None, 8.5)
-        line2 = text(f"กว้าง {w / 10:g} ลึก {d / 10:g} สูง {h / 10:g} ซม.", THAI, None, 4.6)
-        title = fit(title, PW - 48, 14)
-        line2 = fit(line2, PW - 48, 9)
-        title = translate(title, 40 - title.bounds[0], 21 - title.bounds[1])
-        line2 = translate(line2, 40 - line2.bounds[0], 8 - line2.bounds[1])
-        sep = LineString([(34, 8), (34, PH - 8)])
-        out.append((code, f"ป้ายบอกขนาดช่อง {n}", plate, unary_union([num, title, line2]), [sep]))
-
-    # cj key ring: 40 mm disc, 5 mm ring hole, engraved rim
-    R = 20.0
-    disc = Point(0, 0).buffer(R, 64)
-    hole = Point(0, R - 5.5).buffer(2.6, 32)
-    tag = translate(disc.difference(hole), R, R)
-    cj = fit(text("cj", INTER, INTER_BLACK_ITALIC, 20), 24, 22)
-    cj = place(cj, R, R - 2.5)
-    rim = translate(Point(0, 0).buffer(R - 2.2, 64).exterior, R, R)
-    rim = LineString(list(rim.coords)).difference(Point(R, 2 * R - 5.5).buffer(4.2, 32))
-    rims = list(getattr(rim, "geoms", [rim]))
-    out.append(("X4", "พวงกุญแจ cj", tag, cj, rims))
+        word = fit(text(f"ช่องที่ {n}", THAI, None, 16), PW - 24, PH - 12)
+        out.append((code, f"ป้ายช่องที่ {n}", plate, place(word, PW / 2, PH / 2), []))
     return out
 
 

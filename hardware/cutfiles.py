@@ -39,6 +39,7 @@ DENSITY = 0.73e-3          # g/mm3, MDF
 
 # ---- design numbers -------------------------------------------------------------------------
 SW, LW, DIN, H = 185, 215, 315, 205      # small / large box inside width, depth, clear height: see SIZES.md
+SPARE_BOX = (150.0, 100.0, 60.0)          # spare box outside w x d x h: largest that still packs on 2 sheets
 FR = 30                                   # front frame depth in front of the box openings
 LEG = 32                                  # space under the base for motors, servos, solenoids
 CELL_H = 12.7                             # bar load cell height
@@ -308,6 +309,22 @@ def build():
     add("K2", "ชิ้นทดสอบ มุม", (5000, 0, 0), (5000 + T, 40, 40), 0, +1, 50, "test")
     add("K3", "ชิ้นทดสอบ ร่อง", (5100, 0, 0), (5150, T, 40), 1, -1, 60, "test")
     add("K4", "ชิ้นทดสอบ เดือย", (5110, -24, 17), (5140, T, 17 + T), 2, -1, 50, "test")
+
+    # ---------------- spare box from the leftover wood (cj, 2026-12-05): finger-jointed, lift-off lid ----------------
+    # The lid rests on the walls; the rim glued under it fits just inside them so it cannot slide off.
+    bw, bd, bh = SPARE_BOX
+    x0, z0 = 6000.0, 0.0
+    add("R1", "พื้นกล่อง", (x0, 0, z0), (x0 + bw, T, z0 + bd), 1, +1, 40, "box")
+    add("R2", "ข้างกล่อง หน้า", (x0, 0, z0), (x0 + bw, bh, z0 + T), 2, +1, 60, "box")
+    add("R3", "ข้างกล่อง หลัง", (x0, 0, z0 + bd - T), (x0 + bw, bh, z0 + bd), 2, -1, 60, "box")
+    add("R4", "ข้างกล่อง ซ้าย", (x0, 0, z0), (x0 + T, bh, z0 + bd), 0, +1, 50, "box")
+    add("R5", "ข้างกล่อง ขวา", (x0 + bw - T, 0, z0), (x0 + bw, bh, z0 + bd), 0, -1, 50, "box")
+    ly = bh + 40.0                                         # lid drawn lifted off (not joined to the walls)
+    add("R6", "ฝากล่อง", (x0, ly, z0), (x0 + bw, ly + T, z0 + bd), 1, -1, 40, "box")
+    c = 0.6                                                # rim clearance inside the walls
+    rim = add("R7", "ขอบใต้ฝา (ทากาวใต้ฝา)", (x0 + T + c, ly - T, z0 + T + c), (x0 + bw - T - c, ly, z0 + bd - T - c),
+              1, -1, 30, "box")
+    rim.cuts.append(rect(x0 + T + c + 8, z0 + T + c + 8, x0 + bw - T - c - 8, z0 + bd - T - c - 8))   # a frame, not a plate
 
     # pieces off the box grid (slanted, own axes): none since the scan hood was removed (2026-12-04)
     free = []
@@ -928,7 +945,7 @@ def parts3d(d):
 def write_model(P, d):
     plates = []
     for p in P:
-        if p.group == "test" or p.code in ("M5", "M6"):
+        if p.group in ("test", "box") or p.code in ("M5", "M6"):
             continue
         ring = lambda r: [[round(a, 2), round(b, 2)] for a, b in list(r.coords)[:-1]]
         plates.append(dict(code=p.code, name=p.name, group=p.group, n=p.n, pq=list(p.pq), lo=round(p.lo[p.n], 3),
@@ -957,7 +974,7 @@ def write_preview(items, sheets):
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{SHEET_W + 2 * gx:g}" height="{hgt:g}" '
            f'font-family="Noto Sans Thai, sans-serif"><rect width="100%" height="100%" fill="#fff"/>']
     colors = {"cab": "#f3e6cf", "door": "#d9e7f5", "tray": "#e3f1dc", "tower": "#f1e0ef", "mech": "#fde9c9", "test": "#ddd",
-              "sign": "#fff6d6"}
+              "sign": "#fff6d6", "box": "#e8f0f7"}
     for si in range(len(sheets)):
         oy = 40 + si * (SHEET_H + gx)
         out.append(f'<text x="{gx}" y="{oy - 10}" font-size="18" fill="#222">แผ่นที่ {si + 1}  (ไม้ 6 มม. 600 x 1200)</text>')
@@ -990,7 +1007,7 @@ def write_assembly(P, d):
     def view(ox, oy, ax, title, order, cut=None):
         out.append(f'<text x="{ox - (d["ZB"] * S if ax == 2 else 0)}" y="{oy - d["TH"] * S - 20}" font-size="18">{title}</text>')
         for p in sorted(P, key=order):
-            if p.group == "test" or p.code in ("M5", "M6"):
+            if p.group in ("test", "box") or p.code in ("M5", "M6"):
                 continue
             if cut and not (p.lo[cut[0]] - EPS <= cut[1] <= p.hi[cut[0]] + EPS):
                 continue
