@@ -1,0 +1,14 @@
+[Unit]
+Description=openbox iPad screen (LAN :8036, reads openbox-api on 127.0.0.1:4002)
+After=openbox-api.service network-online.target
+Wants=openbox-api.service network-online.target
+
+[Service]
+WorkingDirectory=%h/openbox/screen
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
