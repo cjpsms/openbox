@@ -21,8 +21,9 @@ which owns the DB, Claude vision calls, and SlipOK verification. Flow:
        fee status. "รับของ" asks "are you at the cabinet?"; on yes the box
        opens (only the account that booked it can do this, no QR or scan
        point since 2026-12-04). An owed fee has to be paid first
-       ("ต่อเวลาฝาก" -> next photo is that slip). When the rider drops the
-       parcel, the api sends the rider's label photo here.
+       ("ต่อเวลาฝาก" -> next photo is that slip). The rider drops the parcel
+       on the cabinet iPad by typing the recipient name (since 2026-12-06),
+       then the api sends "ของถึงแล้ว" here.
 
 No token is hardcoded. It is read from ../.env (see ../.env.example for
 the expected keys) - shared with the other openbox sub-projects.
@@ -438,7 +439,10 @@ async def handle_slip_photo(update: Update, context: ContextTypes.DEFAULT_TYPE, 
     await edit_text_safe(
         status,
         f"ชำระเงินสำเร็จ ✅ (สถานะ: {updated['status']})\n"
-        "รอไรเดอร์มาส่งของ จะแจ้งเตือนทันทีที่ของถึง",
+        "รอไรเดอร์มาส่งของ จะแจ้งเตือนทันทีที่ของถึง\n\n"
+        "ที่ตู้ ไรเดอร์จะพิมพ์ชื่อผู้รับที่อยู่บนกล่องเพื่อเปิดช่อง"
+        + (f" ชื่อผู้รับในแอปที่สั่งของต้องเป็น \"{updated['recipient_name']}\""
+           if updated.get("recipient_name") else " ชื่อผู้รับในแอปที่สั่งของต้องตรงกับในหลักฐานที่ส่งมา"),
     )
 
 

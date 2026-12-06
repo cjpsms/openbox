@@ -19,7 +19,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from . import camera, config, db, serial_link
-from .routers import admin, boxes, customers, drop, reservations, riders
+from .routers import admin, boxes, customers, drop, kiosk, reservations, riders
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("openbox.main")
@@ -51,6 +51,7 @@ app.include_router(riders.router)
 app.include_router(boxes.router)
 app.include_router(reservations.router)
 app.include_router(drop.router)
+app.include_router(kiosk.router)
 app.include_router(admin.router)
 
 

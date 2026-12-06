@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 import requests
@@ -127,6 +128,14 @@ class Sim:
     def force_open(self, label: str, key: bool = True):
         r = self.s.post(self.url + f"/sim/force-open/{label}", json={"key": key}, timeout=20)
         return r.status_code
+
+    def kiosk(self, path: str, **form):
+        """The cabinet iPad's drop-off calls (screen/server.py passes them to the api; here straight to the api,
+        which runs on the simulator's port + 1)."""
+        self.pause()
+        u = urllib.parse.urlsplit(self.url)
+        r = self.s.post(f"{u.scheme}://{u.hostname}:{u.port + 1}/kiosk/drop/{path}", data=form, timeout=20)
+        return r.status_code, (r.json() if r.headers.get("content-type", "").startswith("application/json") else {})
 
     def admin(self, tg: int, action: str):
         self.pause()
@@ -641,8 +650,36 @@ def s_box_sizes(sim: Sim):
               fits, f"ช่องจริงข้างในประมาณ {'x'.join(f'{v / 10:g}' for v in inner[size])} ซม.")
 
 
+def s_kiosk(sim: Sim):
+    r = to_waiting_drop(sim)
+    st = sim.state()
+    check("ไม่มีไรเดอร์ในระบบเลย (ฝากที่ iPad ไม่ต้องสมัคร)", not db(st, "riders"))
+    code, j = sim.kiosk("find", name="ไม่มีใครชื่อนี้")
+    check("iPad: ชื่อที่ไม่มีพัสดุรอ -> ไม่พบ", code == 200 and j.get("result") == "none", f"{code} {j}")
+    code, j = sim.kiosk("find", name="สมชาย")
+    check("iPad: พิมพ์แค่ชื่อจริง เจอการจองที่รอของ", code == 200 and j.get("result") == "one"
+          and j.get("reservation_id") == r["id"], f"{code} {j}")
+    a = sim.last_id("customer")
+    code, j = sim.kiosk("open", name="สมชาย", reservation_id=r["id"])
+    check("iPad: กดแล้วช่องใหญ่เปิด (box-1)", code == 200 and j.get("box_label") == "box-1", f"{code} {j}")
+    sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door L open for the iPad drop", 10)
+    sim.cab("L", "shut")
+    sim.wait(lambda st: box(st, "box-1")["status"] == "FREE", "box back to FREE after an empty shut", 20)
+    check("iPad: ปิดประตูโดยไม่ใส่ของ การจองยังรอของ", res(sim.state(), r["id"])["status"] == "WAITING_DROP")
+    sim.kiosk("open", name="สมชาย ใจดี", reservation_id=r["id"])
+    sim.wait(lambda st: door(st, "L")["angle"] >= 85, "door L open again", 10)
+    sim.cab("L", "put", 700)
+    sim.cab("L", "shut")
+    sim.wait(lambda st: res(st, r["id"])["status"] == "STORED", "STORED", 20)
+    m = sim.bot_said("customer", a, "ของถึงแล้ว", 10)
+    check("iPad: ใส่ของแล้ว STORED และแจ้งลูกค้าในบอท", "ฝากฟรีถึง" in (m.get("text") or ""), m.get("text"))
+    code, j = sim.kiosk("find", name="สมชาย")
+    check("iPad: ฝากแล้ว ชื่อเดิมหาไม่เจออีก", j.get("result") == "none", f"{code} {j}")
+
+
 SCENARIOS = [
     ("เส้นทางปกติ: จอง จ่าย ส่งของ รับของ", s_happy),
+    ("ไรเดอร์ฝากที่ iPad ด้วยชื่อผู้รับ ไม่ใช้ Telegram", s_kiosk),
     ("กล่องเล็กใช้ประตูเล็ก", s_small_box),
     ("บัตรนักเรียนไม่ผ่าน", s_bad_student_id),
     ("สลิปไม่ผ่าน ยอดไม่พอ ใช้ซ้ำ", s_bad_slips),

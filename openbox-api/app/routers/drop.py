@@ -11,6 +11,9 @@ Session status: OPEN (waiting for the photo) -> READING -> MATCHED / MULTI_MATCH
 Door rules (cj, 2026-12-02): the door is always locked once shut, even if nothing went in.
 The weight change decides: item put in -> STORED; nothing -> the box is free again and the
 rider is told to /drop again. A door left open is shut by the motor after DOOR_OPEN_MAX_SECONDS.
+
+The cabinet iPad has its own drop path in kiosk.py (rider types the recipient name, no Telegram);
+it shares claim_box and _finish_drop with this one.
 """
 
 import asyncio
@@ -130,6 +133,23 @@ def _set_session(session_id: int, status: str, reservation_id: int | None = None
         db.db().commit()
 
 
+def claim_box(reservation, extra_sql=None):
+    """Take a free box of the reservation's size for a drop (shared by the rider bot and the cabinet iPad).
+    Raises 409 when none is free."""
+    with db.LOCK:
+        box = db.db().execute(
+            "SELECT * FROM boxes WHERE status='FREE' AND size=? LIMIT 1", (reservation["box_size"],)
+        ).fetchone()
+        if box is None:
+            raise HTTPException(409, f"ไม่มีกล่อง{'ใหญ่' if reservation['box_size'] == 'large' else 'เล็ก'}ว่างตอนนี้")
+        db.db().execute("UPDATE boxes SET status='OPEN_FOR_DROP' WHERE id=?", (box["id"],))
+        db.db().execute("UPDATE reservations SET box_id=? WHERE id=?", (box["id"], reservation["id"]))
+        if extra_sql:
+            db.db().execute(*extra_sql)
+        db.db().commit()
+    return box
+
+
 @router.get("/{session_id}")
 async def get_drop_session(session_id: int):
     return dict(_row_or_404(session_id))
@@ -167,19 +187,7 @@ async def confirm_drop(session_id: int, tg_user_id: int = Form(...)):
     if reservation is None or reservation["status"] != "WAITING_DROP":
         raise HTTPException(409, "ออเดอร์นี้มีของในตู้แล้วหรือถูกยกเลิก")
 
-    box = db.db().execute(
-        "SELECT * FROM boxes WHERE status='FREE' AND size=? LIMIT 1", (reservation["box_size"],)
-    ).fetchone()
-    if box is None:
-        raise HTTPException(409, f"ไม่มีกล่อง{'ใหญ่' if reservation['box_size'] == 'large' else 'เล็ก'}ว่างตอนนี้")
-
-    with db.LOCK:
-        db.db().execute("UPDATE boxes SET status='OPEN_FOR_DROP' WHERE id=?", (box["id"],))
-        db.db().execute(
-            "UPDATE reservations SET box_id=? WHERE id=?", (box["id"], reservation["id"])
-        )
-        db.db().execute("UPDATE drop_sessions SET status='COMPLETED' WHERE id=?", (session_id,))
-        db.db().commit()
+    box = claim_box(reservation, extra_sql=("UPDATE drop_sessions SET status='COMPLETED' WHERE id=?", (session_id,)))
 
     db.log_event(
         "drop_confirmed",
@@ -197,8 +205,9 @@ async def confirm_drop(session_id: int, tg_user_id: int = Form(...)):
     return {"status": "OPENING", "box_label": box["label"], "reservation_id": reservation["id"]}
 
 
-async def _finish_drop(reservation_id: int, box_id: int, box_label: str, customer_tg_id: int, rider_tg_id: int,
-                       label_photo: str | None) -> None:
+async def _finish_drop(reservation_id: int, box_id: int, box_label: str, customer_tg_id: int,
+                       rider_tg_id: int | None, label_photo: str | None) -> None:
+    """Runs the door session. rider_tg_id is None for a drop made on the cabinet iPad (no rider chat)."""
     from . import reservations as res_router
 
     result = await doors.run(box_label)
@@ -210,7 +219,8 @@ async def _finish_drop(reservation_id: int, box_id: int, box_label: str, custome
             db.db().execute("UPDATE boxes SET status='FAULT' WHERE id=?", (box_id,))
             db.db().commit()
         db.log_event("drop_door_fault", json.dumps(info))
-        telegram_push.push_to_rider(rider_tg_id, f"⚠️ ประตู {box_label} ปิดไม่ได้ แจ้งแอดมินแล้ว")
+        if rider_tg_id:
+            telegram_push.push_to_rider(rider_tg_id, f"⚠️ ประตู {box_label} ปิดไม่ได้ แจ้งแอดมินแล้ว")
         return
 
     if not result.put_in:
@@ -221,7 +231,8 @@ async def _finish_drop(reservation_id: int, box_id: int, box_label: str, custome
             db.db().commit()
         db.log_event("drop_nothing_put_in", json.dumps(info))
         why = "ประตูเปิดค้างนานเกินไป ตู้ปิดและล็อกเอง" if result.auto_closed else "ประตูปิดแล้ว"
-        telegram_push.push_to_rider(rider_tg_id, f"{why} แต่ไม่พบของในกล่อง ถ้ายังต้องฝากอยู่ กด /drop ใหม่")
+        if rider_tg_id:
+            telegram_push.push_to_rider(rider_tg_id, f"{why} แต่ไม่พบของในกล่อง ถ้ายังต้องฝากอยู่ กด /drop ใหม่")
         return
 
     now = clock.now()
@@ -234,7 +245,8 @@ async def _finish_drop(reservation_id: int, box_id: int, box_label: str, custome
         )
         db.db().commit()
     db.log_event("drop_finished", json.dumps(info))
-    telegram_push.push_to_rider(rider_tg_id, f"✅ ฝากของเข้า {box_label} เรียบร้อย ขอบคุณครับ")
+    if rider_tg_id:
+        telegram_push.push_to_rider(rider_tg_id, f"✅ ฝากของเข้า {box_label} เรียบร้อย ขอบคุณครับ")
     text = (f"📦 ของถึงแล้ว! อยู่ใน {box_label}\n"
             f"ฝากฟรีถึง {res_router.th_time(paid_until.isoformat())} หลังจากนั้นวันละ "
             f"{config.STORAGE_FEE_THB_PER_DAY:.0f} บาท\nมาถึงตู้แล้วกด /pickup แล้วกดรับของ กล่องจะเปิดให้")

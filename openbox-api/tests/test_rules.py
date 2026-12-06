@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rule checks that do not need the simulator: fee maths, slip extension, owner checks, pickup by
-button, the rider's label photo, restart recovery, a door session that hits a serial error. Plain asserts, no pytest.
+button, the rider's label photo, the cabinet iPad drop, restart recovery, a door session that hits a serial error. Plain asserts, no pytest.
 
     venv/bin/python tests/test_rules.py
 """
@@ -143,6 +143,48 @@ with TestClient(main.app) as c:
     r = c.post(f"/drop-sessions/{sid2}/label", data={"tg_user_id": 2001}, files={"file": ("l.jpg", b"jpg")})
     check("label: too late -> 409 and the session is EXPIRED",
           r.status_code == 409 and c.get(f"/drop-sessions/{sid2}").json()["status"] == "EXPIRED", r.text)
+
+    # ---------------------------------------------------------------- cabinet iPad drop (no rider account)
+    from app.routers import kiosk
+    check("kiosk name: first name only", kiosk.name_fits("สมหญิง", "นางสาวสมหญิง รักดี"))
+    check("kiosk name: one wrong letter", kiosk.name_fits("สมหญิ่ง รักดี", "สมหญิง รักดี"))
+    check("kiosk name: too short -> no", not kiosk.name_fits("สม", "สมหญิง รักดี"))
+    check("kiosk name: other person -> no", not kiosk.name_fits("วิชัย", "สมหญิง รักดี"))
+    with db.LOCK:
+        db.db().execute("UPDATE boxes SET status='FREE'")
+        db.db().commit()
+    rids = []
+    for tg, nm, ph in ((1004, "สมหญิง รักดี", "1111"), (1005, "สมหญิง ใจงาม", "2222")):
+        c.post("/customers/register", data={"tg_user_id": tg, "name": nm, "student_code": str(tg)})
+        rids.append(c.post("/reservations", data={"tg_user_id": tg, "box_size": "small", "recipient_name": nm,
+                                                   "phone_last4": ph}).json()["id"])
+    with db.LOCK:
+        db.db().execute(f"UPDATE reservations SET status='WAITING_DROP' WHERE id IN ({rids[0]}, {rids[1]})")
+        db.db().commit()
+    r = c.post("/kiosk/drop/find", data={"name": "สมหญิง"}).json()
+    check("kiosk: same first name on two orders -> asks for the phone digits", r["result"] == "need_phone", r)
+    r = c.post("/kiosk/drop/find", data={"name": "สมหญิง", "phone_last4": "2222"}).json()
+    check("kiosk: phone digits pick the right order", r["result"] == "one" and r["reservation_id"] == rids[1], r)
+    r = c.post("/kiosk/drop/open", data={"reservation_id": rids[0], "name": "สมหญิง", "phone_last4": "2222"})
+    check("kiosk: open someone else's order with the wrong digits -> 409", r.status_code == 409, r.status_code)
+    import app.routers.drop as drop_mod
+    finished = []
+    async def fake_finish(*a):
+        finished.append(a)
+    drop_mod._finish_drop = fake_finish
+    r = c.post("/kiosk/drop/open", data={"reservation_id": rids[1], "name": "สมหญิง ใจงาม"})
+    box2 = db.db().execute("SELECT status FROM boxes WHERE label='box-2'").fetchone()["status"]
+    check("kiosk: right name -> small box opens for drop", r.status_code == 200 and r.json()["box_label"] == "box-2"
+          and box2 == "OPEN_FOR_DROP", (r.text, box2))
+    check("kiosk: door session started with no rider chat", finished and finished[0][4] is None, finished)
+    r = c.post("/kiosk/drop/open", data={"reservation_id": rids[0], "name": "สมหญิง รักดี"})
+    check("kiosk: second small order while the only small box is taken -> 409", r.status_code == 409, r.text)
+    kiosk._fails.clear()
+    for _ in range(5):
+        c.post("/kiosk/drop/find", data={"name": "ไม่มีใครชื่อนี้"})
+    r = c.post("/kiosk/drop/find", data={"name": "สมหญิง รักดี"})
+    check("kiosk: 5 wrong names -> locked (429), even for a right one", r.status_code == 429, r.status_code)
+    kiosk._locked_until = 0
 
     # ---------------------------------------------------------------- abandon
     info = fees.info(db.db().execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone(),

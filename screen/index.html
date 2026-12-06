@@ -54,6 +54,31 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-be
 .how ol{margin-top:6px;padding-left:1.3em;font:400 18px/1.55 var(--body)}
 .how b,.nw{font-weight:600;white-space:nowrap}
 .nw{font-weight:inherit}
+.drop{grid-template-columns:minmax(0,1fr) auto}
+.drop #dropBtn,.drop .off{grid-column:2;grid-row:1/3;align-self:center}
+button{font:inherit;color:inherit;cursor:pointer;border:2px solid var(--ink);background:var(--card);border-radius:8px;
+  padding:0 22px;min-height:56px;font:600 20px/1 var(--body);-webkit-tap-highlight-color:transparent}
+button.primary{background:var(--ink);color:#fff;min-height:72px;padding:0 30px;font:700 26px/1 var(--display)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.5}
+.off{font:500 16px/1.4 var(--body);color:var(--muted);max-width:12em}
+/* drop-off panel, over the whole screen */
+#panel{position:fixed;inset:0;background:var(--paper);display:flex;flex-direction:column;gap:22px;
+  padding:max(28px,env(safe-area-inset-top)) max(32px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(32px,env(safe-area-inset-left))}
+#panel[hidden]{display:none}
+#pBody{display:flex;flex-direction:column;gap:20px;max-width:900px}
+#pBody form{display:flex;flex-direction:column;gap:14px}
+#panel h2{font:700 40px/1.15 var(--display)}
+#panel .lead{font:500 22px/1.5 var(--body);color:var(--muted);max-width:34em}
+#panel label{display:block;font:600 22px/1.3 var(--body)}
+#panel input{width:100%;max-width:640px;font:600 34px/1.2 var(--body);color:var(--ink);padding:14px 18px;border:2px solid var(--ink);
+  border-radius:8px;background:var(--card);-webkit-user-select:text;user-select:text}
+#panel input:focus{outline:4px solid var(--sun);outline-offset:2px}
+#panel .row{display:flex;flex-wrap:wrap;gap:14px}
+#msg{font:600 22px/1.45 var(--body);min-height:1.45em}
+#msg.bad{color:var(--red)}
+#panel .big{font:700 clamp(48px,8vw,96px)/1.05 var(--display)}
+#panel .done{color:#0B6B3A}
 @media (orientation:portrait){
   /* cards keep their own height, the rest of the screen goes to the steps and bigger QR codes */
   .app{grid-template-rows:auto auto 1fr}
@@ -81,14 +106,15 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-be
   </header>
   <main id="boxes" aria-live="polite"></main>
   <div class="how">
-    <section>
-      <div class="qr"><svg role="img" aria-label="QR บอทไรเดอร์ @OPENxBOXxAGENT_bot" viewBox="0 0 33 33" preserveAspectRatio="none" version="1.1" xmlns="http://www.w3.org/2000/svg"><g id="QRcode"><rect x="0" y="0" width="33" height="33" fill="#ffffff"/><path style="stroke:#000000" transform="translate(2,2.5)" d="M0,0h1M1,0h1M2,0h1M3,0h1M4,0h1M5,0h1M6,0h1M9,0h1M12,0h1M14,0h1M18,0h1M22,0h1M23,0h1M24,0h1M25,0h1M26,0h1M27,0h1M28,0h1M0,1h1M6,1h1M8,1h1M9,1h1M11,1h1M12,1h1M13,1h1M17,1h1M19,1h1M22,1h1M28,1h1M0,2h1M2,2h1M3,2h1M4,2h1M6,2h1M9,2h1M10,2h1M11,2h1M12,2h1M15,2h1M20,2h1M22,2h1M24,2h1M25,2h1M26,2h1M28,2h1M0,3h1M2,3h1M3,3h1M4,3h1M6,3h1M9,3h1M10,3h1M13,3h1M16,3h1M17,3h1M18,3h1M20,3h1M22,3h1M24,3h1M25,3h1M26,3h1M28,3h1M0,4h1M2,4h1M3,4h1M4,4h1M6,4h1M8,4h1M10,4h1M11,4h1M13,4h1M16,4h1M18,4h1M19,4h1M22,4h1M24,4h1M25,4h1M26,4h1M28,4h1M0,5h1M6,5h1M9,5h1M10,5h1M11,5h1M12,5h1M14,5h1M15,5h1M16,5h1M18,5h1M19,5h1M22,5h1M28,5h1M0,6h1M1,6h1M2,6h1M3,6h1M4,6h1M5,6h1M6,6h1M8,6h1M10,6h1M12,6h1M14,6h1M16,6h1M18,6h1M20,6h1M22,6h1M23,6h1M24,6h1M25,6h1M26,6h1M27,6h1M28,6h1M9,7h1M11,7h1M15,7h1M17,7h1M18,7h1M19,7h1M0,8h1M2,8h1M4,8h1M6,8h1M9,8h1M10,8h1M11,8h1M12,8h1M16,8h1M19,8h1M24,8h1M27,8h1M0,9h1M2,9h1M3,9h1M4,9h1M5,9h1M9,9h1M10,9h1M12,9h1M13,9h1M15,9h1M16,9h1M17,9h1M19,9h1M20,9h1M21,9h1M22,9h1M23,9h1M25,9h1M28,9h1M1,10h1M2,10h1M3,10h1M5,10h1M6,10h1M9,10h1M10,10h1M11,10h1M14,10h1M15,10h1M16,10h1M21,10h1M23,10h1M24,10h1M26,10h1M27,10h1M28,10h1M0,11h1M1,11h1M2,11h1M3,11h1M4,11h1M7,11h1M12,11h1M13,11h1M14,11h1M16,11h1M17,11h1M18,11h1M20,11h1M22,11h1M27,11h1M0,12h1M3,12h1M5,12h1M6,12h1M10,12h1M12,12h1M14,12h1M15,12h1M19,12h1M20,12h1M21,12h1M22,12h1M25,12h1M27,12h1M28,12h1M0,13h1M3,13h1M4,13h1M8,13h1M9,13h1M10,13h1M14,13h1M15,13h1M19,13h1M20,13h1M21,13h1M25,13h1M28,13h1M3,14h1M5,14h1M6,14h1M10,14h1M12,14h1M13,14h1M17,14h1M20,14h1M21,14h1M23,14h1M24,14h1M25,14h1M27,14h1M28,14h1M5,15h1M8,15h1M9,15h1M10,15h1M11,15h1M12,15h1M15,15h1M17,15h1M22,15h1M24,15h1M25,15h1M27,15h1M0,16h1M1,16h1M2,16h1M3,16h1M4,16h1M5,16h1M6,16h1M7,16h1M10,16h1M16,16h1M20,16h1M21,16h1M22,16h1M25,16h1M27,16h1M28,16h1M1,17h1M2,17h1M3,17h1M4,17h1M7,17h1M8,17h1M9,17h1M10,17h1M11,17h1M13,17h1M15,17h1M16,17h1M17,17h1M18,17h1M19,17h1M20,17h1M25,17h1M26,17h1M28,17h1M0,18h1M5,18h1M6,18h1M8,18h1M10,18h1M11,18h1M14,18h1M15,18h1M16,18h1M20,18h1M22,18h1M27,18h1M28,18h1M1,19h1M2,19h1M4,19h1M5,19h1M7,19h1M12,19h1M13,19h1M14,19h1M16,19h1M17,19h1M19,19h1M21,19h1M24,19h1M25,19h1M27,19h1M0,20h1M2,20h1M5,20h1M6,20h1M8,20h1M10,20h1M14,20h1M15,20h1M16,20h1M19,20h1M20,20h1M21,20h1M22,20h1M23,20h1M24,20h1M8,21h1M9,21h1M12,21h1M14,21h1M15,21h1M18,21h1M20,21h1M24,21h1M26,21h1M27,21h1M28,21h1M0,22h1M1,22h1M2,22h1M3,22h1M4,22h1M5,22h1M6,22h1M10,22h1M11,22h1M12,22h1M13,22h1M16,22h1M17,22h1M19,22h1M20,22h1M22,22h1M24,22h1M25,22h1M27,22h1M28,22h1M0,23h1M6,23h1M10,23h1M12,23h1M15,23h1M16,23h1M17,23h1M18,23h1M20,23h1M24,23h1M25,23h1M28,23h1M0,24h1M2,24h1M3,24h1M4,24h1M6,24h1M8,24h1M9,24h1M17,24h1M20,24h1M21,24h1M22,24h1M23,24h1M24,24h1M27,24h1M0,25h1M2,25h1M3,25h1M4,25h1M6,25h1M9,25h1M10,25h1M11,25h1M13,25h1M16,25h1M17,25h1M19,25h1M20,25h1M23,25h1M24,25h1M26,25h1M0,26h1M2,26h1M3,26h1M4,26h1M6,26h1M8,26h1M9,26h1M10,26h1M11,26h1M14,26h1M17,26h1M18,26h1M19,26h1M22,26h1M24,26h1M25,26h1M28,26h1M0,27h1M6,27h1M11,27h1M13,27h1M14,27h1M16,27h1M17,27h1M19,27h1M23,27h1M27,27h1M0,28h1M1,28h1M2,28h1M3,28h1M4,28h1M5,28h1M6,28h1M8,28h1M11,28h1M14,28h1M15,28h1M16,28h1M17,28h1M19,28h1M20,28h1M21,28h1M22,28h1M23,28h1M24,28h1M25,28h1M27,28h1M28,28h1"/></g></svg></div>
+    <section class="drop">
       <h3>ฝากของ (ไรเดอร์)</h3>
       <ol>
-        <li>สแกน QR หรือหาบอท <b>@OPENxBOXxAGENT_bot</b> <span class="nw">ใน Telegram</span></li>
-        <li>พิมพ์ <b>/drop</b> แล้วส่งรูปฉลากพัสดุ</li>
-        <li>ยืนยันพัสดุ ช่องจะเปิดให้ ใส่ของแล้วดันประตูปิด</li>
+        <li>กด <b>ฝากพัสดุ</b> ไม่ต้องใช้แอป</li>
+        <li>พิมพ์ชื่อผู้รับที่อยู่บนกล่อง</li>
+        <li>ช่องจะเปิดให้ ใส่ของแล้วดันประตูปิด</li>
       </ol>
+      <button type="button" id="dropBtn" class="primary">ฝากพัสดุ</button>
+      <p id="dropOff" class="off" hidden>เครื่องนี้ยังไม่ได้ตั้งให้ฝากของได้</p>
     </section>
     <section>
       <div class="qr"><svg role="img" aria-label="QR บอทรับของ @OPENxBOX_bot" viewBox="0 0 29 29" preserveAspectRatio="none" version="1.1" xmlns="http://www.w3.org/2000/svg"><g id="QRcode"><rect x="0" y="0" width="29" height="29" fill="#ffffff"/><path style="stroke:#000000" transform="translate(2,2.5)" d="M0,0h1M1,0h1M2,0h1M3,0h1M4,0h1M5,0h1M6,0h1M9,0h1M10,0h1M11,0h1M13,0h1M15,0h1M18,0h1M19,0h1M20,0h1M21,0h1M22,0h1M23,0h1M24,0h1M0,1h1M6,1h1M8,1h1M10,1h1M11,1h1M13,1h1M15,1h1M18,1h1M24,1h1M0,2h1M2,2h1M3,2h1M4,2h1M6,2h1M12,2h1M14,2h1M15,2h1M18,2h1M20,2h1M21,2h1M22,2h1M24,2h1M0,3h1M2,3h1M3,3h1M4,3h1M6,3h1M13,3h1M14,3h1M18,3h1M20,3h1M21,3h1M22,3h1M24,3h1M0,4h1M2,4h1M3,4h1M4,4h1M6,4h1M8,4h1M10,4h1M12,4h1M14,4h1M18,4h1M20,4h1M21,4h1M22,4h1M24,4h1M0,5h1M6,5h1M9,5h1M12,5h1M15,5h1M16,5h1M18,5h1M24,5h1M0,6h1M1,6h1M2,6h1M3,6h1M4,6h1M5,6h1M6,6h1M8,6h1M10,6h1M12,6h1M14,6h1M16,6h1M18,6h1M19,6h1M20,6h1M21,6h1M22,6h1M23,6h1M24,6h1M9,7h1M13,7h1M15,7h1M16,7h1M0,8h1M2,8h1M4,8h1M6,8h1M9,8h1M16,8h1M20,8h1M23,8h1M1,9h1M3,9h1M5,9h1M7,9h1M9,9h1M11,9h1M15,9h1M16,9h1M17,9h1M18,9h1M19,9h1M24,9h1M2,10h1M4,10h1M6,10h1M7,10h1M8,10h1M10,10h1M13,10h1M16,10h1M17,10h1M20,10h1M22,10h1M23,10h1M24,10h1M2,11h1M5,11h1M7,11h1M10,11h1M11,11h1M13,11h1M14,11h1M15,11h1M17,11h1M18,11h1M23,11h1M1,12h1M4,12h1M5,12h1M6,12h1M9,12h1M12,12h1M17,12h1M18,12h1M19,12h1M21,12h1M23,12h1M24,12h1M2,13h1M8,13h1M9,13h1M11,13h1M12,13h1M14,13h1M15,13h1M16,13h1M17,13h1M18,13h1M21,13h1M24,13h1M0,14h1M5,14h1M6,14h1M7,14h1M8,14h1M9,14h1M11,14h1M12,14h1M14,14h1M17,14h1M19,14h1M22,14h1M23,14h1M24,14h1M1,15h1M3,15h1M4,15h1M8,15h1M9,15h1M10,15h1M12,15h1M13,15h1M16,15h1M20,15h1M23,15h1M0,16h1M2,16h1M6,16h1M7,16h1M11,16h1M12,16h1M15,16h1M16,16h1M17,16h1M18,16h1M19,16h1M20,16h1M21,16h1M8,17h1M10,17h1M11,17h1M14,17h1M15,17h1M16,17h1M20,17h1M21,17h1M23,17h1M24,17h1M0,18h1M1,18h1M2,18h1M3,18h1M4,18h1M5,18h1M6,18h1M9,18h1M10,18h1M12,18h1M13,18h1M16,18h1M18,18h1M20,18h1M21,18h1M23,18h1M24,18h1M0,19h1M6,19h1M10,19h1M11,19h1M12,19h1M13,19h1M14,19h1M16,19h1M20,19h1M21,19h1M0,20h1M2,20h1M3,20h1M4,20h1M6,20h1M8,20h1M10,20h1M13,20h1M16,20h1M17,20h1M18,20h1M19,20h1M20,20h1M21,20h1M0,21h1M2,21h1M3,21h1M4,21h1M6,21h1M12,21h1M13,21h1M16,21h1M19,21h1M20,21h1M21,21h1M22,21h1M0,22h1M2,22h1M3,22h1M4,22h1M6,22h1M8,22h1M13,22h1M14,22h1M15,22h1M20,22h1M24,22h1M0,23h1M6,23h1M9,23h1M12,23h1M13,23h1M15,23h1M16,23h1M20,23h1M21,23h1M23,23h1M0,24h1M1,24h1M2,24h1M3,24h1M4,24h1M5,24h1M6,24h1M8,24h1M9,24h1M11,24h1M12,24h1M13,24h1M16,24h1M17,24h1M18,24h1M19,24h1M23,24h1M24,24h1"/></g></svg></div>
@@ -100,6 +126,10 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-be
       </ol>
     </section>
   </div>
+</div>
+<div id="panel" role="dialog" aria-modal="true" aria-labelledby="pTitle" hidden>
+  <h2 id="pTitle">ฝากพัสดุ</h2>
+  <div id="pBody"></div>
 </div>
 <script>
 // what each box status means to someone standing at the cabinet
@@ -125,7 +155,10 @@ function tick() {
 }
 
 let lastKey = '', fails = 0;
+let lastBoxes = [];
 function render(boxes) {
+  lastBoxes = boxes;
+  watchDrop();
   const key = JSON.stringify(boxes);
   if (key === lastKey) return;
   lastKey = key;
@@ -162,6 +195,131 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', keepAwake);
 document.addEventListener('touchend', keepAwake, { once: true });
+
+// ---------------------------------------------------------------- drop-off on this iPad
+// The key comes once in the address (?k=...) and is kept on the iPad; without it the button is off.
+let KEY = '';
+try {
+  const k = new URLSearchParams(location.search).get('k');
+  if (k) localStorage.setItem('openbox-k', k);
+  KEY = k || localStorage.getItem('openbox-k') || '';
+} catch (e) {}
+$('#dropBtn').hidden = !KEY;
+$('#dropOff').hidden = !!KEY;
+
+const panel = $('#panel'), body = $('#pBody');
+let waitingBox = null, seenOpen = false, idle = null, closeTimer = null;
+
+function resetIdle() {
+  clearTimeout(idle);
+  idle = setTimeout(() => { if (!waitingBox) closePanel(); }, 90000);
+}
+function closePanel() {
+  clearTimeout(idle); clearTimeout(closeTimer);
+  waitingBox = null; panel.hidden = true; body.replaceChildren();
+}
+function view(...nodes) { body.replaceChildren(...nodes); resetIdle(); }
+function btn(text, cls, on) { const b = el('button', cls, text); b.type = 'button'; b.onclick = on; return b; }
+function msgLine(text, bad) { const m = el('p', bad ? 'bad' : '', text || ''); m.id = 'msg'; m.setAttribute('role', 'status'); return m; }
+
+async function post(path, data) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'X-Screen-Key': KEY,
+      'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data) });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    return { ok: r.ok, status: r.status, data: j };
+  } catch (e) {
+    return { ok: false, status: 0, data: { detail: 'ต่อระบบตู้ไม่ได้ ลองใหม่อีกครั้ง' } };
+  }
+}
+const errText = r => (r.data && typeof r.data.detail === 'string') ? r.data.detail : 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง';
+
+function askName(value = '', msg = '', bad = false) {
+  const input = el('input'); input.id = 'fName'; input.value = value;
+  input.autocomplete = 'off'; input.setAttribute('autocapitalize', 'off'); input.setAttribute('autocorrect', 'off');
+  input.spellcheck = false; input.enterKeyHint = 'search';
+  const label = el('label', null, 'ชื่อผู้รับบนกล่อง'); label.htmlFor = 'fName';
+  const form = el('form');
+  const go = btn('ค้นหา', 'primary'); go.type = 'submit';
+  form.append(label, input, msgLine(msg, bad), el('div', 'row'));
+  form.lastChild.append(go, btn('ยกเลิก', '', closePanel));
+  form.onsubmit = e => { e.preventDefault(); find(input.value.trim(), ''); };
+  input.oninput = resetIdle;
+  view(el('p', 'lead', 'พิมพ์ชื่อผู้รับตามที่เห็นบนใบปะหน้า ชื่อจริงอย่างเดียวก็ได้'), form);
+  input.focus();
+}
+
+function askPhone(name, msg = '', bad = false) {
+  const input = el('input'); input.id = 'fPhone'; input.inputMode = 'numeric'; input.maxLength = 4;
+  input.autocomplete = 'off'; input.enterKeyHint = 'search';
+  const label = el('label', null, 'เลขท้ายเบอร์ผู้รับ 4 ตัว'); label.htmlFor = 'fPhone';
+  const form = el('form');
+  const go = btn('ค้นหา', 'primary'); go.type = 'submit';
+  form.append(label, input, msgLine(msg, bad), el('div', 'row'));
+  form.lastChild.append(go, btn('ย้อนกลับ', '', () => askName(name)));
+  form.onsubmit = e => { e.preventDefault(); find(name, input.value.replace(/\D/g, '')); };
+  input.oninput = resetIdle;
+  view(el('p', 'lead', `มีพัสดุชื่อ "${name}" มากกว่าหนึ่งรายการ ดูเบอร์ผู้รับบนใบปะหน้าแล้วพิมพ์ 4 ตัวท้าย`), form);
+  input.focus();
+}
+
+function askSize(name, phone, options) {
+  const row = el('div', 'row');
+  for (const o of options) row.append(btn(o.size === 'large' ? 'ช่องใหญ่' : 'ช่องเล็ก', 'primary',
+    () => openBox(name, phone, o.reservation_id)));
+  row.append(btn('ยกเลิก', '', closePanel));
+  view(el('p', 'lead', 'ผู้รับคนนี้จองไว้หลายช่อง เลือกช่องที่ของชิ้นนี้ใส่ได้'), row, msgLine());
+}
+
+async function find(name, phone) {
+  if (name.replace(/\s/g, '').length < 3) return phone ? askPhone(name) : askName(name, 'พิมพ์ชื่ออย่างน้อย 3 ตัวอักษร', true);
+  if (phone && phone.length !== 4) return askPhone(name, 'พิมพ์ให้ครบ 4 ตัว', true);
+  $('#msg').textContent = 'กำลังค้นหา...'; $('#msg').className = '';
+  const r = await post('/kiosk/find', { name, phone_last4: phone });
+  if (!r.ok) return phone ? askPhone(name, errText(r), true) : askName(name, errText(r), true);
+  const d = r.data;
+  if (d.result === 'one') return openBox(name, phone, d.reservation_id);
+  if (d.result === 'need_phone') return askPhone(name);
+  if (d.result === 'choose') return askSize(name, phone, d.options);
+  const none = 'ไม่พบพัสดุที่รอฝากสำหรับชื่อนี้ ตรวจชื่อบนใบปะหน้าแล้วลองใหม่';
+  return phone ? askPhone(name, none, true) : askName(name, none, true);
+}
+
+async function openBox(name, phone, id) {
+  view(el('p', 'big', 'กำลังเปิดช่อง...'));
+  const r = await post('/kiosk/open', { name, phone_last4: phone, reservation_id: id });
+  if (!r.ok) return askName(name, errText(r), true);
+  waitingBox = String(r.data.box_label || '').replace('box-', '');
+  seenOpen = false;
+  clearTimeout(idle);
+  body.replaceChildren(el('p', 'big', `ช่องที่ ${waitingBox} เปิดแล้ว`),
+    el('p', 'lead', 'ใส่พัสดุแล้วดันประตูปิด ช่องจะล็อกเอง'));
+}
+
+// after opening, follow that box until the door is shut and the weight has decided
+function watchDrop() {
+  if (!waitingBox) return;
+  const b = lastBoxes.find(x => x.n === waitingBox);
+  if (!b) return;
+  if (b.status === 'OPEN_FOR_DROP') { seenOpen = true; return; }
+  if (!seenOpen) return;
+  const n = waitingBox; waitingBox = null;
+  if (b.status === 'STORED') {
+    body.replaceChildren(el('p', 'big done', 'ฝากเรียบร้อย'), el('p', 'lead', `ของอยู่ในช่องที่ ${n} แจ้งผู้รับแล้ว ขอบคุณครับ`));
+    closeTimer = setTimeout(closePanel, 6000);
+  } else if (b.status === 'FREE') {
+    body.replaceChildren(el('p', 'big', 'ไม่พบของในช่อง'),
+      el('p', 'lead', 'ประตูปิดและล็อกแล้ว ถ้ายังต้องฝาก กดฝากพัสดุใหม่'), el('div', 'row'));
+    body.lastChild.append(btn('ฝากพัสดุใหม่', 'primary', () => askName()), btn('ปิด', '', closePanel));
+    resetIdle();
+  } else {
+    body.replaceChildren(el('p', 'big', 'ประตูมีปัญหา'), el('p', 'lead', `งดใช้ช่องที่ ${n} ชั่วคราว ระบบบันทึกไว้แล้ว`), el('div', 'row'));
+    body.lastChild.append(btn('ปิด', '', closePanel));
+    resetIdle();
+  }
+}
+
+$('#dropBtn').onclick = () => { panel.hidden = false; askName(); };
 
 tick(); setInterval(tick, 10000);
 keepAwake(); poll();

@@ -1,5 +1,7 @@
 # rider-bot (openbox smart locker — courier/delivery side)
 
+> Not used since 2026-12-06: riders drop off on the cabinet iPad by typing the recipient name (`screen/`, `openbox-api/app/routers/kiosk.py`). The code and the api's rider endpoints are kept, the simulator tests still run them.
+
 Telegram bot for the rider/courier half of the openbox smart locker.
 Like [`../telegram-bot`](../telegram-bot), this is a **thin client**:
 all state, the Claude vision employee-card check, and the drop-off
