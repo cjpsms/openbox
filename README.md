@@ -30,4 +30,4 @@ Measure the real sheet thickness and pass it as `--t`. Print `print/hub-fit-test
 
 ## License
 
-[0BSD](LICENSE)
+[MIT](LICENSE)
